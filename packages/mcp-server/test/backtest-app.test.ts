@@ -132,6 +132,11 @@ describe('Qube MCP Apps integration', () => {
     expect(view.inputSchema.properties.type).toMatchObject({ const: 'qube' })
     expect(view.description).toContain('automatically')
     expect(view.description).toContain('submission response id')
+    expect(view.description).toContain('The model always receives a JSON summary')
+    expect(view.description).toContain('Do not call again merely because you received JSON')
+    expect(
+      view.outputSchema.properties.sections.properties.chart.properties.state.description,
+    ).toContain('This is not the host UI rendering state')
     expect(apps.map((tool: { name: string }) => tool.name)).toEqual([
       'tqx_research_explore',
       'tqx_research_call',
@@ -151,6 +156,8 @@ describe('Qube MCP Apps integration', () => {
     const { response, body } = await s.call('tqx_open_backtest_view', { type: 'qube', runId: RUN })
     expect(response.status).toBe(200)
     expect(body.result.isError).toBe(true)
+    expect(body.result.content).toHaveLength(1)
+    expect(JSON.parse(body.result.content[0].text)).toEqual(body.result.structuredContent)
     const challenge = body.result['_meta']['mcp/www_authenticate'][0]
     expect(challenge).toContain('error="invalid_token"')
     expect(challenge).toContain('error_description=')
@@ -158,15 +165,19 @@ describe('Qube MCP Apps integration', () => {
     expect(challenge).toContain('resource_metadata=')
     expect(s.fetch).not.toHaveBeenCalled()
   })
-  it.each(['2025-11-25', '2026-07-28'])(
-    'returns a bounded text summary with private UI data using %s',
-    async (version) => {
+  it.each(
+    ['2025-11-25', '2026-07-28'].flatMap((version) =>
+      [false, true].map((apps) => ({ version, apps })),
+    ),
+  )(
+    'explains the summary without requiring model access to UI metadata ($version, Apps=$apps)',
+    async ({ version, apps }) => {
       const s = setup()
       const { body } = await s.call(
         'tqx_open_backtest_view',
         { type: 'qube', runId: RUN },
         readToken,
-        false,
+        apps,
         version,
       )
       expect(body.result.isError).not.toBe(true)
@@ -175,9 +186,25 @@ describe('Qube MCP Apps integration', () => {
         runId: RUN,
         title: 'Frozen report',
         metrics: { sharpe: { value: 1.2 } },
+        sections: { chart: { state: 'ready' } },
       })
       expect(body.result.structuredContent).not.toHaveProperty('chart')
       expect(JSON.parse(body.result.content[0].text)).toEqual(body.result.structuredContent)
+      // Hosts may omit _meta from model context even while rendering its report.
+      const modelResult = {
+        content: body.result.content,
+        structuredContent: body.result.structuredContent,
+      }
+      expect(modelResult.content).toHaveLength(2)
+      expect(modelResult.content[1].type).toBe('text')
+      const guidance = modelResult.content[1].text
+      expect(guidance).toContain('including in MCP Apps hosts')
+      expect(guidance).toContain('does not mean the report is missing')
+      expect(guidance).toContain('ready does not confirm UI rendering')
+      expect(guidance).toContain('Do not call again merely because you received JSON')
+      expect(guidance).toContain('without asking for display confirmation')
+      expect(guidance).toContain('never resubmit a backtest to repair display')
+      expect(JSON.stringify(modelResult)).not.toContain('"points"')
       expect(body.result['_meta'][REPORT_META].chart.points).toHaveLength(1)
       expect(body.result['_meta'][REPORT_META].strategyUrl).toBe(
         `https://web.example.test/qube/strategies/${ID}`,
@@ -305,5 +332,8 @@ describe('Qube MCP Apps integration', () => {
       'automatically call tqx_open_backtest_view',
     )
     expect(body.result.structuredContent.documentation).toContain('never resubmit')
+    expect(body.result.structuredContent.documentation).toContain(
+      'Do not call again merely because you received JSON',
+    )
   })
 })

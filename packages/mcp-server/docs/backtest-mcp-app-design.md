@@ -440,7 +440,7 @@ agent 入口的设计声明：
 ```json
 {
   "name": "tqx_open_backtest_view",
-  "description": "Show an interactive backtest report. Currently only TQX Qube is supported: always pass type=qube. After a user-requested Qube backtest reaches status=succeeded, call this tool automatically to present its results unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, that ID, or a separate request to show results. Also use this tool to reopen a specific existing Qube run. Read-only; does not start a backtest. Hosts without MCP Apps receive a text summary.",
+  "description": "Show an interactive backtest report. Currently only TQX Qube is supported: always pass type=qube. After a user-requested Qube backtest reaches status=succeeded, call this tool automatically to present its results unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, that ID, or a separate request to show results. Also use this tool to reopen a specific existing Qube run. Read-only; does not start a backtest. The model always receives a JSON summary, including when MCP Apps hosts display a report card from separate tool-result metadata. Receiving JSON does not establish a display failure. Chart readiness describes data availability, not UI rendering. After success, summarize results without asking for display confirmation or repeating the call merely because the UI is not observable. Reopen on user request, or handle explicit loading errors against the same run; never resubmit to repair display.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -546,7 +546,7 @@ HTML、CSS、脚本和字标构建为自包含产物，不引用 CDN、远端字
 
 首屏按同一用户授权并行读取 run 与默认 chart。身份读取失败则不展示该 run 的任何结果；身份可读而 chart 失败时，返回可用摘要和 section 错误。账户摘要和表格在用户打开对应区域后再读，避免首屏串联过多请求。
 
-打开报告时，content 同时提供小型 structuredContent 的 JSON 序列化文本，遵循核心协议的向后兼容建议。后续 `tqx_research_call` 保留公共 `structuredContent` 与对应 JSON 文本；UI adapter 读取 structuredContent，再投影为内部报告数据，不更改服务端返回。后续查询没有专用 `_meta` 数据通道，不承诺对模型隐藏查询数据；宿主决定这些交互结果如何进入上下文。
+打开报告时，content 的第一个文本块提供小型 structuredContent 的 JSON 序列化文本，遵循核心协议的向后兼容建议；第二个文本块解释模型摘要与宿主卡片可以同时存在，以及成功后的汇报和重试边界。所有宿主返回同一摘要；模型收到 JSON、看不到曲线数组或无法观察 UI，均不能证明渲染失败或宿主不支持 Apps。`sections.chart.state = ready` 只表示曲线数据可用，工具成功不构成宿主渲染回执。成功后简短汇报结果，不例行追问是否看到卡片，不为确认显示重复调用；用户要求重开或存在明确加载错误时才处理同一 run，不能重新提交回测。后续 `tqx_research_call` 保留公共 `structuredContent` 与对应 JSON 文本；UI adapter 读取 structuredContent，再投影为内部报告数据，不更改服务端返回。后续查询没有专用 `_meta` 数据通道，不承诺对模型隐藏查询数据；宿主决定这些交互结果如何进入上下文。
 
 ### 6.5 生命周期与宿主协商
 
