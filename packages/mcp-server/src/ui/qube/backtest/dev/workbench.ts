@@ -1,14 +1,15 @@
 import * as v from 'valibot'
 
-import { REPORT_META, reportSchema } from '../../../../research/backtest-report/contract'
+import { reportSchema } from '../../../../research/backtest-report/contract'
 import type { Report } from '../../../../research/backtest-report/contract'
 import { fixtureResearch } from '../adapters/fixture'
 import type { ResearchCall } from '../adapters/research'
 import { fixture, scenarios, type Scenario } from './fixtures'
+import { recoveryCases, replayResult, recoveryError, type RecoveryCase } from './recovery'
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const frame = find<HTMLIFrameElement>('app'),
-  trace = find('trace'),
+let frame = find<HTMLIFrameElement>('app')
+const trace = find('trace'),
   status = find('status')
 const scenario = find<HTMLSelectElement>('scenario'),
   width = find<HTMLSelectElement>('width')
@@ -20,6 +21,25 @@ const displayMode = find<HTMLSelectElement>('display-mode')
 const heightConstraint = find<HTMLSelectElement>('height-constraint')
 const reuseView = find<HTMLInputElement>('reuse-view')
 const params = new URLSearchParams(location.search)
+const recovery = find<HTMLSelectElement>('recovery')
+for (const [value, [label]] of Object.entries(recoveryCases)) {
+  const option = document.createElement('option')
+  option.value = value
+  option.textContent = label
+  recovery.append(option)
+}
+recovery.value = Object.hasOwn(recoveryCases, params.get('recovery') ?? '')
+  ? params.get('recovery')!
+  : 'complete'
+const recoveryMode = () => recovery.value as RecoveryCase
+function applyRecovery() {
+  limited.checked = recoveryMode() === 'limited'
+  find<HTMLInputElement>('stall').checked = recoveryMode() === 'timeout'
+  reject.checked = false
+  latency.value = recoveryMode() === 'loading' ? '3000' : '150'
+  find('expectation').textContent = recoveryCases[recoveryMode()][1]
+}
+applyRecovery()
 if (['natural', 'max:600', 'max:800', 'fixed:640'].includes(params.get('height') ?? ''))
   heightConstraint.value = params.get('height')!
 const buildMode = find<HTMLSelectElement>('build')
@@ -85,17 +105,19 @@ function resize() {
   const height = bounds.height ?? Math.min(inlineHeight, bounds.maxHeight ?? Infinity)
   frame.style.height = `${mode === 'fullscreen' ? 820 : height}px`
 }
-function toolResult(report: Report) {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(report.summary) }],
-    structuredContent: report.summary,
-    _meta: { [REPORT_META]: report },
-  }
-}
 const input = () =>
   notification('ui/notifications/tool-input', { arguments: { type: data.type, runId: data.runId } })
-const deliverResult = () => notification('ui/notifications/tool-result', toolResult(data))
+const deliverResult = () =>
+  notification('ui/notifications/tool-result', replayResult(data, recoveryMode()))
 function deliver() {
+  if (recoveryMode() === 'unidentified') {
+    deliverResult()
+    return
+  }
+  if (['input-only', 'slow-initialize'].includes(recoveryMode())) {
+    input()
+    return
+  }
   if (delivery.value === 'result-first') {
     deliverResult()
     input()
@@ -107,25 +129,35 @@ function deliver() {
   if (delivery.value === 'stale') {
     const stale = structuredClone(data)
     stale.runId = stale.summary.runId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
-    notification('ui/notifications/tool-result', toolResult(stale))
+    notification('ui/notifications/tool-result', replayResult(stale, 'complete'))
   }
 }
-async function restart() {
-  generation++
+let queryAttempt = 0
+async function restart(preserve = false) {
+  const current = ++generation
+  queryAttempt = 0
+  const previous = frame
+  frame = previous.cloneNode(false) as HTMLIFrameElement
+  frame.removeAttribute('src')
+  frame.removeAttribute('srcdoc')
+  previous.replaceWith(frame)
   status.textContent = 'Connecting'
   if (limited.checked) mode = 'inline'
   displayMode.value = mode
   displayMode.disabled = limited.checked
-  data = recording ?? fixture(scenario.value as Scenario)
+  if (!preserve) data = recording ?? fixture(scenario.value as Scenario)
   query = fixtureResearch(data, recording === undefined)
   if (buildMode.value === 'hmr') {
     frame.removeAttribute('srcdoc')
     frame.sandbox.value = 'allow-scripts allow-same-origin'
-    frame.src = (await devConfig).hmrUrl
+    const config = await devConfig
+    if (current !== generation) return
+    frame.src = config.hmrUrl
   } else {
     frame.removeAttribute('src')
     frame.sandbox.value = 'allow-scripts'
     html = await (await fetch('/app.html')).text()
+    if (current !== generation) return
     const policy =
       "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     frame.srcdoc = html
@@ -139,6 +171,7 @@ async function restart() {
   resize()
   const search = new URLSearchParams({
     scenario: scenario.value,
+    recovery: recovery.value,
     width: width.value,
     mode,
     build: buildMode.value,
@@ -169,14 +202,16 @@ window.addEventListener('message', (event) => {
     if (current === generation) send({ id: message.id, result })
   }
   if (message.method === 'ui/initialize') {
-    respond({
+    const initialized = {
       protocolVersion: '2026-01-26',
       hostInfo: { name: 'TQX local simulator', version: '1.0.0' },
       hostCapabilities: limited.checked
         ? {}
         : { serverTools: {}, message: { text: {} }, updateModelContext: {}, openLinks: {} },
       hostContext: context(),
-    })
+    }
+    if (recoveryMode() === 'slow-initialize') setTimeout(() => respond(initialized), 1500)
+    else respond(initialized)
   } else if (message.method === 'ui/notifications/initialized') {
     status.textContent = 'Connected'
     deliver()
@@ -191,15 +226,26 @@ window.addEventListener('message', (event) => {
       return
     }
     const readQuery = query
+    const request = args.arguments as {
+      action: Parameters<ResearchCall>[0]
+      input: Record<string, unknown>
+    }
+    if (request?.action === 'strategy.backtest.get') queryAttempt++
+    const injectedCode = recoveryError(recoveryMode(), queryAttempt)
     setTimeout(
       async () => {
         if (current !== generation) return
         try {
           if (reject.checked || args.name !== 'tqx_research_call')
             throw new Error('Injected query error')
-          const request = args.arguments as {
-            action: Parameters<ResearchCall>[0]
-            input: Record<string, unknown>
+          if (injectedCode) {
+            respond({
+              isError: true,
+              structuredContent: { error: { code: injectedCode } },
+              content: [{ type: 'text', text: 'Simulated recovery failure' }],
+            })
+            log(`host → ${injectedCode} #${message.id}`)
+            return
           }
           const result = await readQuery(request.action, request.input)
           respond(result)
@@ -244,6 +290,7 @@ let runSequence = 0
 scenario.addEventListener('change', () => {
   recording = undefined
   if (reuseView.checked && status.textContent === 'Connected') {
+    queryAttempt = 0
     data = fixture(scenario.value as Scenario)
     data.runId = data.summary.runId = (++runSequence).toString(16).padStart(24, '0')
     query = fixtureResearch(data, true)
@@ -266,6 +313,22 @@ width.addEventListener('change', () => {
 })
 for (const element of [delivery, limited, buildMode])
   element.addEventListener('change', () => void restart())
+recovery.addEventListener('change', () => {
+  applyRecovery()
+  void restart()
+})
+find('remount').addEventListener('click', () => {
+  log(`Conversation switched / host restarted: replacing iframe, preserving backtest ${data.runId}`)
+  void restart(true)
+})
+find('restore-access').addEventListener('click', () => {
+  recovery.value = 'summary'
+  applyRecovery()
+  const search = new URLSearchParams(location.search)
+  search.set('recovery', recovery.value)
+  history.replaceState(null, '', `?${search}`)
+  log('Connection restored locally. Click Retry in the card; no remount required.')
+})
 find('restart').addEventListener('click', () => void restart())
 find('teardown').addEventListener('click', () =>
   send({ id: 'teardown', method: 'ui/resource-teardown', params: {} }),

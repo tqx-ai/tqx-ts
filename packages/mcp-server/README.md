@@ -426,6 +426,27 @@ queries use public `structuredContent`, not the opener's private report metadata
 Explore and Trading tools remain model-only. Visibility is a host presentation
 rule, not access control. Text-only hosts receive the opener's bounded summary.
 
+Historical cards can recover without the opener's private `_meta` payload. The
+App validates the original tool input or public summary (including compatible JSON
+text), shows any validated saved metrics, and waits 700 ms for history/initialization
+before one automatic read of that run through the existing Research actions.
+Complete snapshots require no recovery query. Each mounted App attempts automatic
+recovery at most once per run; further attempts require **Retry**. While waiting or
+loading, the existing Loading animation replaces the empty curve message and a
+disabled **Retry** occupies the heading action. A recoverable failure enables
+**Retry**; success restores **Analyze**. Missing identity, conflicting identities,
+and hosts without tool access remain explicit unavailable states. Authorization,
+missing resources and timeouts have distinct messages. Failed recovery retains
+saved metrics; teardown and newer results invalidate late responses.
+
+Iframe lifetime and historical replay remain host-controlled. This repair does not
+require iframe memory or browser storage to survive conversation switching or host
+restart. Recovery requires the host to mount the resource again, provide a valid
+original run identity, and permit tool access with current authorization. A server
+cannot restore a card that the host never remounts or no longer loads. These paths
+are locally simulated; Claude Desktop's exact replay behavior still requires live
+host verification.
+
 The compact horizontal card shows the strategy name, an inspectable return curve
 (equity when initial capital is unavailable), total return, annualized return,
 Sharpe ratio and maximum drawdown. The analysis button sits at the top right;
@@ -454,6 +475,17 @@ delivery-order tests, query latency/failure/timeout simulation, host display-mod
 natural/maximum/fixed inline heights, same-view scenario changes, teardown and a
 payload-free protocol trace. In HMR mode, CSS/template edits update without restarting the report; script edits
 may remount components. Production mode rebuilds and reloads the HTML.
+The **Recovery** selector contains 14 independent lifecycle presets: complete
+history, summary without private data, text-only summary, input-only history, slow host initialization,
+slow recovery, incompatible private format, expired authorization, missing run,
+timeout, first failure then successful retry, limited host, missing ID and
+conflicting IDs. `?recovery=loading`, `?recovery=retry`, `?recovery=auth` and
+`?recovery=summary&width=320` are direct previews; the selected preset persists in
+the URL. **Simulate switch / restart** replaces the iframe while preserving the original
+run. **Restore connection** clears simulated failures without remounting, so the card's Retry
+can be exercised. These are synthetic host lifecycle simulations, not a claim
+about Claude Desktop's storage policy.
+
 Only the development iframe permits local module/WebSocket access; production
 CSP remains network-free. Use `?build=hmr` to select development mode.
 `TQX_APP_DEV_PORT` overrides its loopback port. A manually sanitized projected

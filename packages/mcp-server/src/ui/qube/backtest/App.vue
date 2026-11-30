@@ -6,11 +6,24 @@ import BrandSignature from './components/BrandSignature.vue'
 import { useButtonSound } from './use-button-sound'
 import { useReport } from './use-report'
 
-const { identity, report, capabilities, alert, connected, fullscreen, analyze, openLink } =
-  useReport()
+const {
+  identity,
+  report,
+  summary,
+  capabilities,
+  alert,
+  connected,
+  fullscreen,
+  analyze,
+  openLink,
+  showRecovery,
+  canRetry,
+  autoPending,
+  refreshing,
+  refresh,
+} = useReport()
 const { soundEnabled, toggleSound, playButtonSound } = useButtonSound()
 const selection = shallowRef<Record<string, unknown>>({})
-const summary = computed(() => report.value?.summary)
 const canOpenLink = computed(() => connected.value && !!capabilities.value.openLinks)
 watch(
   () => identity.value?.runId,
@@ -36,7 +49,18 @@ function analyzeSelection() {
         <header class="report-heading">
           <h1 id="report-title">{{ summary?.title ?? 'Backtest report' }}</h1>
           <button
-            v-if="connected && capabilities.message?.text"
+            v-if="showRecovery"
+            type="button"
+            data-action="refresh"
+            class="secondary analyze-button"
+            :disabled="!canRetry || refreshing || autoPending"
+            :aria-busy="refreshing || autoPending"
+            @click="refresh"
+          >
+            Retry
+          </button>
+          <button
+            v-else-if="connected && capabilities.message?.text"
             type="button"
             data-action="analyze"
             class="secondary analyze-button"
@@ -57,12 +81,24 @@ function analyzeSelection() {
             Analyze
           </button>
         </header>
-        <div v-if="alert" class="alert" role="status">{{ alert }}</div>
+        <div
+          v-if="alert || showRecovery"
+          class="alert"
+          role="status"
+          :aria-busy="refreshing || autoPending"
+        >
+          <span>{{ alert || 'Waiting for the saved backtest report…' }}</span>
+        </div>
         <div v-if="summary && summary.status !== 'succeeded'" class="alert" role="status">
           {{ summary.status }}{{ summary.progress === null ? '' : ` · ${summary.progress}%` }}
         </div>
         <div class="card-content">
-          <BacktestCurve :key="identity?.runId" :report="report" @selection="selection = $event" />
+          <BacktestCurve
+            :key="identity?.runId"
+            :report="report"
+            :loading="refreshing || autoPending"
+            @selection="selection = $event"
+          />
           <MetricsPanel :key="identity?.runId" :summary="summary" @toggle-help="playButtonSound" />
         </div>
         <footer class="card-footer">

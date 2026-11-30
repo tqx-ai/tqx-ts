@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Report } from '../../../../research/backtest-report/contract'
+import LoadingIndicator from '../../../components/LoadingIndicator.vue'
 import { renderChart } from '../chart'
 import { formatValue, marketTime } from '../format'
 
-const props = defineProps<{ report?: Report }>()
+const props = defineProps<{ report?: Report; loading?: boolean }>()
 const emit = defineEmits<{ selection: [value: Record<string, unknown>] }>()
 const note = computed(() => {
   const chart = props.report?.chart
@@ -24,9 +25,13 @@ function draw() {
   cleanup()
   const report = props.report
   if (!report?.chart) {
+    if (props.loading) {
+      plot.value.replaceChildren()
+      return
+    }
     const empty = document.createElement('p')
     empty.className = 'chart-empty'
-    empty.textContent = report?.summary.sections.chart.message ?? 'Waiting for backtest results…'
+    empty.textContent = 'Chart data unavailable.'
     plot.value.replaceChildren(empty)
     return
   }
@@ -49,7 +54,7 @@ function draw() {
     trade() {},
   })
 }
-watch(() => props.report, draw, { flush: 'post' })
+watch(() => [props.report, props.loading], draw, { flush: 'post' })
 onMounted(() => {
   draw()
   let width = plot.value?.clientWidth
@@ -69,7 +74,22 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="card-curve" aria-label="Backtest curve">
-    <div ref="plot" class="plot"></div>
+    <div class="curve-stage" :aria-busy="loading">
+      <div ref="plot" class="plot"></div>
+      <LoadingIndicator v-if="loading" class="curve-loading" label="Loading backtest chart" />
+    </div>
     <p v-if="note" class="curve-note">{{ note }}</p>
   </section>
 </template>
+
+<style scoped>
+.curve-stage {
+  position: relative;
+}
+.curve-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+</style>

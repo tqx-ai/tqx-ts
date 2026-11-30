@@ -25,6 +25,11 @@
 * {
   box-sizing: border-box;
 }
+::selection {
+  color: var(--canvas);
+  background-color: var(--accent);
+  text-shadow: none;
+}
 html,
 body {
   margin: 0;
@@ -35,6 +40,8 @@ button {
   color: inherit;
   cursor: pointer;
   border: 0;
+  -webkit-user-select: none;
+  user-select: none;
 }
 button:disabled {
   cursor: default;

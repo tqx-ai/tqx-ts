@@ -29,6 +29,7 @@ async function setup() {
   const events: HostEvents = {
     input: vi.fn(),
     result: vi.fn(),
+    replay: vi.fn(),
     context: vi.fn(),
     error: vi.fn(),
     teardown: vi.fn(),
@@ -326,7 +327,87 @@ describe('official MCP Apps SDK adapter', () => {
       method: 'ui/notifications/tool-result',
       params: { content: [], _meta: { [REPORT_META]: { unsafe: true } } },
     })
-    expect(s.events.error).toHaveBeenCalledWith(expect.stringContaining('incompatible'))
+    expect(s.events.replay).toHaveBeenCalledWith({
+      reason: 'incompatible',
+      identity: undefined,
+      summary: undefined,
+    })
+    s.host.dispose()
+  })
+  it('replays validated history summaries and restores through existing read-only tools', async () => {
+    const s = await setup()
+    await s.receive({
+      method: 'ui/notifications/tool-result',
+      params: { content: [{ type: 'text', text: JSON.stringify(report.summary) }] },
+    })
+    expect(s.events.replay).toHaveBeenCalledWith({
+      reason: 'missing',
+      identity: { type: 'qube', runId: report.runId },
+      summary: report.summary,
+    })
+    await s.receive({
+      method: 'ui/notifications/tool-input',
+      params: { arguments: { type: 'qube', runId: report.runId } },
+    })
+    await s.initialize()
+    const restored = s.host.query({ type: 'qube', runId: report.runId, operation: 'overview' })
+    await flush()
+    const requests = s.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.method === 'tools/call')
+    expect(requests.map((message) => message.params.arguments.action)).toEqual([
+      'strategy.backtest.get',
+      'backtest.chart.get',
+    ])
+    await requests.reduce<Promise<void>>(async (previous, request) => {
+      await previous
+      const { action, input } = request.params.arguments
+      await s.receive({ id: request.id, result: await fixtureResearch(report)(action, input) })
+    }, Promise.resolve())
+    await expect(restored).resolves.toMatchObject({
+      runId: report.runId,
+      summary: { title: report.summary.title, market: report.summary.market },
+      chart: report.chart,
+    })
+    s.host.dispose()
+  })
+  it('parses text-only history once and preserves text-only authorization failures', async () => {
+    const s = await setup()
+    const text = JSON.stringify(report.summary)
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      await s.receive({
+        method: 'ui/notifications/tool-result',
+        params: { structuredContent: null, content: [{ type: 'text', text }] },
+      })
+      expect(parse.mock.calls.filter(([value]) => value === text)).toHaveLength(1)
+      expect(s.events.replay).toHaveBeenCalledOnce()
+      await s.receive({
+        method: 'ui/notifications/tool-result',
+        params: {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ error: { code: 'AUTHORIZATION_REQUIRED', details: null } }),
+            },
+          ],
+        },
+      })
+      expect(s.events.error).toHaveBeenCalledWith(expect.stringContaining('Reconnect TQX'))
+    } finally {
+      parse.mockRestore()
+      s.host.dispose()
+    }
+  })
+  it('rejects conflicting public and private history identities even with valid private data', async () => {
+    const s = await setup()
+    const params = result()
+    params.structuredContent = { ...report.summary, runId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }
+    await s.receive({ method: 'ui/notifications/tool-result', params })
+    expect(s.events.error).toHaveBeenCalledWith(expect.stringContaining('identity mismatch'), true)
+    expect(s.events.result).not.toHaveBeenCalled()
+    expect(s.events.replay).not.toHaveBeenCalled()
     s.host.dispose()
   })
   it('uses SDK message/context APIs and cleans up on pagehide without a host teardown', async () => {

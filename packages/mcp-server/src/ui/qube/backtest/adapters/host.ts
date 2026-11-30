@@ -4,6 +4,8 @@ import * as v from 'valibot'
 
 import { measureHostSize } from './layout'
 import { createResearchQuery } from './research'
+import { readReplay, type Replay } from './replay'
+import { loadErrorMessage, ReportLoadError, toolLoadError } from './load-error'
 
 import {
   REPORT_META,
@@ -32,8 +34,9 @@ export interface HostActions {
 export interface HostEvents {
   input(identity: Identity): void
   result(data: QueryResult): void
+  replay(data: Replay): void
   context(context: HostContext, capabilities: HostCapabilities, info?: HostInfo): void
-  error(message: string): void
+  error(message: string, fatal?: boolean): void
   teardown(): void
 }
 
@@ -49,6 +52,11 @@ export function connectHost(events: HostEvents): HostActions {
   let teardownTimer: ReturnType<typeof setTimeout> | undefined
   let summary: Summary | undefined
   let identity: Identity | undefined
+  let pendingSummary: Summary | undefined
+  function remember(next: Summary) {
+    if (!identity || (identity.runId === next.runId && identity.type === next.type)) summary = next
+    else pendingSummary = next
+  }
   const query = createResearchQuery(
     async (action, input) => {
       if (!active || !ready || !app.getHostCapabilities()?.serverTools)
@@ -88,26 +96,49 @@ export function connectHost(events: HostEvents): HostActions {
     try {
       callback()
     } catch {
-      events.error('Report data unavailable or incompatible. Refresh this report.')
+      events.error('Report data unavailable or incompatible. Retry loading this report.')
     }
   }
   // Protocol lifecycle and routing belong to the SDK; Valibot checks only TQX data.
   app.ontoolinput = (params) =>
     accept(() => {
       identity = v.parse(viewInput, params.arguments)
+      if (pendingSummary?.runId === identity.runId && pendingSummary.type === identity.type) {
+        summary = pendingSummary
+        pendingSummary = undefined
+      }
       if (summary?.runId !== identity.runId || summary.type !== identity.type) summary = undefined
       events.input(identity)
     })
-  app.ontoolresult = (params) =>
-    accept(() => {
-      const data = readToolResult(params)
-      if (
-        data.operation === 'overview' &&
-        (!identity || (identity.runId === data.runId && identity.type === data.type))
+  app.ontoolresult = (params) => {
+    if (!active) return
+    if (params.isError) {
+      events.error(loadErrorMessage(toolLoadError(params)))
+      return
+    }
+    let replay: Replay
+    try {
+      replay = readReplay(params)
+    } catch (error) {
+      events.error(
+        loadErrorMessage(error),
+        error instanceof ReportLoadError && error.code === 'IDENTITY_MISMATCH',
       )
-        summary = data.summary
+      return
+    }
+    let data: QueryResult
+    try {
+      data = readToolResult(params)
+    } catch {
+      if (replay.summary) remember(replay.summary)
+      events.replay(replay)
+      return
+    }
+    accept(() => {
+      if (data.operation === 'overview') remember(data.summary)
       events.result(data)
     })
+  }
   app.ontoolcancelled = () => {
     if (active) events.error('Tool call cancelled. Previously loaded data is retained.')
   }
@@ -126,7 +157,7 @@ export function connectHost(events: HostEvents): HostActions {
   }
   // eslint-disable-next-line unicorn/prefer-add-event-listener -- MCP Protocol exposes onerror, not a DOM event.
   app.onerror = () => {
-    if (active) events.error('Host communication failed. Refresh this report.')
+    if (active) events.error('Host communication failed. Retry loading this report.')
   }
   // Size negotiation follows container constraints, not a host name or display mode.
   let lastSize: { width?: number; height?: number } | undefined
