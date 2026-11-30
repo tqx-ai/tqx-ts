@@ -4,6 +4,25 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.9.0-beta.4 - 2026-11-30
+
+### Added
+
+- Support ChatGPT Work plugin ZIP uploads and include versioned Claude, Antigravity, and ChatGPT
+  plugin ZIPs in GitHub Releases.
+- Add an optional button sound and a new **Analyze** icon to the Qube Backtest App.
+
+### Changed
+
+- Publish standalone CLI binaries and gzip assets with the `tqx-cli-v` prefix. Keep the original
+  `tqx-v` filenames available for existing install guides and older CLIs.
+
+### Fixed
+
+- Recover historical Qube Backtest App cards when the host provides the run identity without the
+  original report data. Preserve saved metrics while loading and offer **Retry** after recoverable
+  failures.
+
 ## 0.9.0-beta.3 - 2026-11-27
 
 ### Added
