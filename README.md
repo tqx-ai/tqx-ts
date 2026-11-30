@@ -194,14 +194,15 @@ your TQX account. On Team and Enterprise plans, an organization Owner adds the
 connector before members connect their own accounts. See
 [adding a connector by URL](https://claude.com/docs/connectors/custom/add-unlisted.md#add-a-connector-by-url).
 
-To build the standalone Claude or Antigravity native distributions for ZIP upload
-or local loading:
+To build and verify the Claude, Antigravity, and ChatGPT plugin distributions:
 
 ```bash
 bun run plugin:claude:build
 bun run plugin:claude:check
 bun run plugin:antigravity:build
 bun run plugin:antigravity:check
+bun run plugin:chatgpt:build
+bun run plugin:chatgpt:check
 ```
 
 Upload `dist/claude-plugin.zip` through Claude's plugin upload interface, or load
@@ -214,9 +215,12 @@ claude --plugin-dir ./dist/claude-plugin
 For Antigravity, load or validate the generated `dist/antigravity-plugin/`
 directory (or distribute `dist/antigravity-plugin.zip`).
 
-`bun run build` generates both distributions. Releases include the versioned
-`tqx-agent-plugin-claude-v<version>.zip`. Generated files remain in `dist/`; edit
-the portable source to update any distribution.
+In ChatGPT Work, use **Customize** → **Plugins** → **Add plugin** to upload
+`dist/chatgpt-plugin.zip`. Connect TQX and complete OAuth to use the MCP tools.
+
+`bun run build` generates all three distributions from the portable source.
+GitHub Releases include `tqx-claude-v<version>.zip`,
+`tqx-antigravity-v<version>.zip`, and `tqx-chatgpt-v<version>.zip`.
 
 ## License
 

@@ -3,12 +3,27 @@ import { computed, shallowRef, watch } from 'vue'
 import MetricsPanel from './components/MetricsPanel.vue'
 import BacktestCurve from './components/BacktestCurve.vue'
 import BrandSignature from './components/BrandSignature.vue'
+import { useButtonSound } from './use-button-sound'
 import { useReport } from './use-report'
 
-const { identity, report, capabilities, alert, connected, fullscreen, analyze, openLink } =
-  useReport()
+const {
+  identity,
+  report,
+  summary,
+  capabilities,
+  alert,
+  connected,
+  fullscreen,
+  analyze,
+  openLink,
+  showRecovery,
+  canRetry,
+  autoPending,
+  refreshing,
+  refresh,
+} = useReport()
+const { soundEnabled, toggleSound, playButtonSound } = useButtonSound()
 const selection = shallowRef<Record<string, unknown>>({})
-const summary = computed(() => report.value?.summary)
 const canOpenLink = computed(() => connected.value && !!capabilities.value.openLinks)
 watch(
   () => identity.value?.runId,
@@ -21,6 +36,10 @@ function details(event: MouseEvent) {
   event.preventDefault()
   void openLink(report.value.strategyUrl)
 }
+function analyzeSelection() {
+  void playButtonSound()
+  void analyze(selection.value)
+}
 </script>
 
 <template>
@@ -30,23 +49,57 @@ function details(event: MouseEvent) {
         <header class="report-heading">
           <h1 id="report-title">{{ summary?.title ?? 'Backtest report' }}</h1>
           <button
-            v-if="connected && capabilities.message?.text"
+            v-if="showRecovery"
+            type="button"
+            data-action="refresh"
+            class="secondary analyze-button"
+            :disabled="!canRetry || refreshing || autoPending"
+            :aria-busy="refreshing || autoPending"
+            @click="refresh"
+          >
+            Retry
+          </button>
+          <button
+            v-else-if="connected && capabilities.message?.text"
             type="button"
             data-action="analyze"
-            class="secondary"
+            class="secondary analyze-button"
             :disabled="!report"
-            @click="analyze(selection)"
+            @click="analyzeSelection"
           >
+            <svg
+              aria-hidden="true"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+            >
+              <path d="M6 1 7.4 4.6 11 6 7.4 7.4 6 11 4.6 7.4 1 6 4.6 4.6Z" />
+            </svg>
             Analyze
           </button>
         </header>
-        <div v-if="alert" class="alert" role="status">{{ alert }}</div>
+        <div
+          v-if="alert || showRecovery"
+          class="alert"
+          role="status"
+          :aria-busy="refreshing || autoPending"
+        >
+          <span>{{ alert || 'Waiting for the saved backtest report…' }}</span>
+        </div>
         <div v-if="summary && summary.status !== 'succeeded'" class="alert" role="status">
           {{ summary.status }}{{ summary.progress === null ? '' : ` · ${summary.progress}%` }}
         </div>
         <div class="card-content">
-          <BacktestCurve :key="identity?.runId" :report="report" @selection="selection = $event" />
-          <MetricsPanel :key="identity?.runId" :summary="summary" />
+          <BacktestCurve
+            :key="identity?.runId"
+            :report="report"
+            :loading="refreshing || autoPending"
+            @selection="selection = $event"
+          />
+          <MetricsPanel :key="identity?.runId" :summary="summary" @toggle-help="playButtonSound" />
         </div>
         <footer class="card-footer">
           <div class="strategy-id">
@@ -64,6 +117,10 @@ function details(event: MouseEvent) {
         </footer>
       </div>
     </article>
-    <BrandSignature />
+    <BrandSignature>
+      <button type="button" class="sound-toggle" :aria-pressed="soundEnabled" @click="toggleSound">
+        Sound
+      </button>
+    </BrandSignature>
   </main>
 </template>

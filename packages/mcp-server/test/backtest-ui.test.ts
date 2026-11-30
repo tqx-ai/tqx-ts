@@ -6,6 +6,8 @@ import type { App as VueApp } from 'vue'
 import App from '../src/ui/qube/backtest/App.vue'
 import type { HostActions, HostEvents } from '../src/ui/qube/backtest/adapters/host'
 import type { QueryResult } from '../src/research/backtest-report/contract'
+import { ReportLoadError } from '../src/ui/qube/backtest/adapters/load-error'
+import { RESTORE_GRACE_MS } from '../src/ui/qube/backtest/use-report'
 import { fixture } from '../src/ui/qube/backtest/dev/fixtures'
 
 const bridge = vi.hoisted(() => ({ connect: vi.fn() }))
@@ -20,6 +22,15 @@ async function settle() {
 }
 function click(selector: string) {
   root.querySelector<HTMLElement>(selector)!.click()
+}
+const connect = (canQuery = true) =>
+  events.context(
+    { displayMode: 'inline' },
+    { ...(canQuery ? { serverTools: {} } : {}), message: { text: {} } },
+  )
+async function waitForRecovery() {
+  await vi.advanceTimersByTimeAsync(RESTORE_GRACE_MS)
+  await settle()
 }
 beforeEach(async () => {
   pending.length = 0
@@ -59,9 +70,81 @@ afterEach(() => {
   app.unmount()
   root.remove()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('compact backtest card', () => {
+  it('plays iidx on selected button clicks by default and supports muting', async () => {
+    const audio = {
+      state: 'suspended',
+      destination: {},
+      resume: vi.fn(async () => {
+        audio.state = 'running'
+      }),
+      close: vi.fn(async () => {}),
+      decodeAudioData: vi.fn(async (_bytes: ArrayBuffer) => ({})),
+      createGain: vi.fn(() => ({ gain: { value: 1 }, connect: vi.fn() })),
+      createBufferSource: vi.fn(() => ({ connect: vi.fn(), start })),
+    }
+    const start = vi.fn()
+    const createContext = vi.fn(function () {
+      return audio
+    })
+    vi.stubGlobal('AudioContext', createContext)
+    const sound = root.querySelector<HTMLButtonElement>('.sound-toggle')!
+    expect(sound.getAttribute('aria-pressed')).toBe('true')
+    expect(createContext).not.toHaveBeenCalled()
+
+    click('[data-action="analyze"]')
+    expect(audio.resume).toHaveBeenCalledOnce()
+    expect(actions.analyze).toHaveBeenCalledOnce()
+    await settle()
+    const bytes = audio.decodeAudioData.mock.calls[0]![0]
+    expect(new Uint8Array(bytes).slice(0, 3)).toEqual(new Uint8Array([73, 68, 51]))
+    expect(start).toHaveBeenCalledExactlyOnceWith(0, expect.any(Number), 0.2)
+    expect([1, 2, 3, 4]).toContain(start.mock.calls[0]![1])
+
+    sound.click()
+    await settle()
+    expect(sound.getAttribute('aria-pressed')).toBe('false')
+    click('[data-action="analyze"]')
+    await settle()
+    expect(actions.analyze).toHaveBeenCalledTimes(2)
+    expect(start).toHaveBeenCalledTimes(1)
+
+    sound.click()
+    const info = root.querySelector<HTMLButtonElement>('.metric-info')!
+    info.dispatchEvent(new Event('pointerenter', { bubbles: true }))
+    await settle()
+    expect(start).toHaveBeenCalledTimes(1)
+    info.click()
+    await settle()
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(audio.decodeAudioData).toHaveBeenCalledOnce()
+    app.unmount()
+    expect(audio.close).toHaveBeenCalledOnce()
+  })
+
+  it('keeps analysis usable when the host rejects audio playback', async () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        state = 'suspended'
+        async resume() {
+          throw new Error('Audio playback denied')
+        }
+        async decodeAudioData() {
+          return {}
+        }
+        async close() {}
+      },
+    )
+    click('[data-action="analyze"]')
+    await settle()
+    expect(actions.analyze).toHaveBeenCalledOnce()
+    expect(root.querySelector('.alert')).toBeNull()
+  })
+
   it('shows only the curve, four metrics and strategy identity, with analysis in the heading', () => {
     expect(root.querySelector('h1')!.textContent).toBe('Adaptive momentum')
     expect(root.querySelector('.plot svg')).not.toBeNull()
@@ -85,6 +168,19 @@ describe('compact backtest card', () => {
     expect(signature.closest('.report')).toBeNull()
     expect(root.querySelector('.report')!.nextElementSibling).toBe(signature)
     expect(actions.query).not.toHaveBeenCalled()
+  })
+  it('keeps the existing SVG for exact duplicate history but accepts changed data at the same fetchedAt', async () => {
+    const svg = root.querySelector('.plot svg')
+    events.result(structuredClone(fixture('hk-loss')))
+    await settle()
+    expect(root.querySelector('.plot svg')).toBe(svg)
+    const repaired = fixture('hk-loss')
+    repaired.summary.metrics.totalReturn.value = 0.2
+    repaired.chart!.points[1]!.equity = 120_000
+    events.result(repaired)
+    await settle()
+    expect(root.querySelector('.plot svg')).not.toBe(svg)
+    expect(root.querySelector('.metric-primary .metric-value')!.textContent).toBe('20.00%')
   })
   it('opens the server-provided details URL through the host and reports rejection', async () => {
     const next = fixture('hk-loss')
@@ -117,7 +213,7 @@ describe('compact backtest card', () => {
   })
   it('sends actual metrics and inspected samples to analysis', async () => {
     root
-      .querySelector('svg')!
+      .querySelector('.plot svg')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
     await settle()
     click('[data-action="analyze"]')
@@ -183,5 +279,265 @@ describe('compact backtest card', () => {
     app.unmount()
     expect(actions.dispose).toHaveBeenCalledOnce()
     expect(document.documentElement.style.maxHeight).toBe('')
+  })
+})
+
+describe('historical card recovery', () => {
+  const saved = fixture('hk-loss')
+  beforeEach(() => {
+    app.unmount()
+    root.replaceChildren()
+    vi.useFakeTimers()
+    app = createApp({ render: () => h(App) })
+    app.mount(root)
+  })
+  const input = () => events.input({ type: 'qube', runId: saved.runId })
+  const replay = () =>
+    events.replay({
+      identity: { type: 'qube', runId: saved.runId },
+      summary: saved.summary,
+      reason: 'missing',
+    })
+  it('displays saved metrics before initialization, recovers once and keeps the same run', async () => {
+    replay()
+    input()
+    await settle()
+    expect(root.querySelector('[data-action="analyze"]')).toBeNull()
+    expect(
+      root.querySelector<HTMLButtonElement>('.report-heading [data-action="refresh"]')!.disabled,
+    ).toBe(true)
+    expect(root.querySelector('.report-heading [data-action="refresh"]')!.textContent?.trim()).toBe(
+      'Retry',
+    )
+    expect(root.querySelector('.alert button')).toBeNull()
+    expect(root.querySelector('.loading-indicator')).not.toBeNull()
+    expect(root.querySelector('.chart-empty')).toBeNull()
+    expect(root.querySelector('h1')!.textContent).toBe(saved.summary.title)
+    expect(root.querySelector('.metric-primary .metric-value')!.textContent).toBe('-5.06%')
+    expect(root.querySelector<HTMLButtonElement>('[data-action="analyze"]')).toBeNull()
+    await waitForRecovery()
+    expect(actions.query).not.toHaveBeenCalled()
+    connect()
+    await waitForRecovery()
+    expect(actions.query).toHaveBeenCalledExactlyOnceWith({
+      type: 'qube',
+      runId: saved.runId,
+      operation: 'overview',
+    })
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    pending[0]!.resolve(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).not.toBeNull()
+    expect(root.querySelector('.loading-indicator')).toBeNull()
+    expect(root.querySelector('[data-action="refresh"]')).toBeNull()
+    expect(root.querySelector('[data-action="analyze"]')).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(actions.query).toHaveBeenCalledOnce()
+  })
+  it('keeps Loading during slow initialization and clears an expired identity warning when input arrives late', async () => {
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).not.toContain('Cannot identify')
+    expect(root.querySelector('.loading-indicator')).not.toBeNull()
+    connect()
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toContain('Cannot identify')
+    input()
+    await settle()
+    expect(root.querySelector('.alert')!.textContent).not.toContain('Cannot identify')
+    expect(root.querySelector('.alert')!.getAttribute('aria-busy')).toBe('true')
+    expect(root.querySelector('.loading-indicator')).not.toBeNull()
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    await waitForRecovery()
+    expect(actions.query).toHaveBeenCalledOnce()
+    pending[0]!.resolve(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).not.toBeNull()
+  })
+  it('does not replace a blocked or stopped error when the first identity arrives late', async () => {
+    connect()
+    events.error('Reconnect TQX first.')
+    input()
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toBe('Reconnect TQX first.')
+    expect(actions.query).not.toHaveBeenCalled()
+    events.error('Report identity mismatch.', true)
+    input()
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toBe('Report identity mismatch.')
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+  })
+  it('does not schedule empty recovery timers or replace errors after an attempted recovery', async () => {
+    connect()
+    input()
+    replay()
+    await waitForRecovery()
+    pending[0]!.reject(new Error('Request timed out'))
+    await settle()
+    const timers = vi.getTimerCount()
+    events.context({ theme: 'dark' }, { serverTools: {} })
+    events.context({ theme: 'light' }, { serverTools: {} })
+    replay()
+    await settle()
+    expect(vi.getTimerCount()).toBe(timers)
+    expect(root.querySelector('.alert')!.textContent).toContain('Loading timed out')
+    expect(root.querySelector('.loading-indicator')).toBeNull()
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(false)
+  })
+  it.each(['TIMEOUT', 'IDENTITY_MISMATCH'])(
+    'shows chart errors once and removes stale details after Retry fails with %s',
+    async (code) => {
+      connect()
+      input()
+      const failed = fixture('chart-error')
+      events.result(failed)
+      await settle()
+      const initialError = failed.summary.sections.chart.message!
+      expect(root.textContent!.split(initialError)).toHaveLength(2)
+      expect(root.querySelector('.chart-empty')!.textContent).toBe('Chart data unavailable.')
+      click('[data-action="refresh"]')
+      await settle()
+      expect(root.querySelector('.chart-empty')).toBeNull()
+      pending[0]!.reject(new ReportLoadError(code))
+      await settle()
+      expect(root.textContent).not.toContain(initialError)
+      expect(root.querySelector('.alert')!.textContent).toContain(
+        code === 'TIMEOUT' ? 'Loading timed out' : 'identity mismatch',
+      )
+      expect(root.querySelector('.chart-empty')!.textContent).toBe('Chart data unavailable.')
+      expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(
+        code === 'IDENTITY_MISMATCH',
+      )
+    },
+  )
+  it('accepts a repaired chart when its fetchedAt is unchanged', async () => {
+    connect()
+    input()
+    events.result(fixture('chart-error'))
+    await settle()
+    events.result(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).not.toBeNull()
+    expect(root.querySelector('.alert')).toBeNull()
+  })
+  it('recovers input-only history but never reloads a valid complete snapshot', async () => {
+    connect()
+    input()
+    events.result(saved)
+    await waitForRecovery()
+    expect(actions.query).not.toHaveBeenCalled()
+    const next = { type: 'qube', runId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } as const
+    events.input(next)
+    await waitForRecovery()
+    expect(actions.query).toHaveBeenCalledExactlyOnceWith({ ...next, operation: 'overview' })
+  })
+  it.each([
+    ['AUTHORIZATION_REQUIRED', 'Reconnect TQX'],
+    ['NOT_FOUND', 'no longer available'],
+    ['TIMEOUT', 'Loading timed out'],
+    ['REPORT_UNAVAILABLE', 'Unable to load'],
+  ])('preserves the summary after %s and supports explicit retry', async (code, message) => {
+    connect()
+    input()
+    replay()
+    await waitForRecovery()
+    pending[0]!.reject(
+      code === 'TIMEOUT' ? new Error('Request timed out') : new ReportLoadError(code!),
+    )
+    await settle()
+    expect(root.querySelector('.alert')!.textContent).toContain(message)
+    expect(root.querySelector('.metric-primary .metric-value')!.textContent).toBe('-5.06%')
+    await vi.advanceTimersByTimeAsync(60_000)
+    events.context({ theme: 'dark' }, { serverTools: {} })
+    await waitForRecovery()
+    expect(actions.query).toHaveBeenCalledOnce()
+    click('[data-action="refresh"]')
+    pending[1]!.resolve(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).not.toBeNull()
+    expect(root.querySelector('.alert')).toBeNull()
+  })
+  it('shows summary-only limitations and never guesses a missing backtest ID', async () => {
+    connect(false)
+    replay()
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toContain('cannot reload')
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    expect(actions.query).not.toHaveBeenCalled()
+    app.unmount()
+    app = createApp({ render: () => h(App) })
+    app.mount(root)
+    connect()
+    events.replay({ reason: 'missing' })
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toContain('Cannot identify')
+    expect(actions.query).not.toHaveBeenCalled()
+  })
+  it('stops on identity conflicts and recovers buffered result-before-input for the correct run', async () => {
+    connect()
+    events.input({ type: 'qube', runId: 'aaaaaaaaaaaaaaaaaaaaaaaa' })
+    replay()
+    await waitForRecovery()
+    expect(root.querySelector('.alert')!.textContent).toContain('identity mismatch')
+    expect(actions.query).not.toHaveBeenCalled()
+    input()
+    await waitForRecovery()
+    expect(actions.query).toHaveBeenCalledExactlyOnceWith({
+      type: 'qube',
+      runId: saved.runId,
+      operation: 'overview',
+    })
+  })
+  it('ignores replies from a previous recovery when complete history arrives or the run changes', async () => {
+    connect()
+    input()
+    replay()
+    await waitForRecovery()
+    const fresh = fixture('us-profit')
+    events.result(fresh)
+    pending[0]!.resolve(saved)
+    await settle()
+    expect(root.querySelector('.metric-primary .metric-value')!.textContent).toBe('21.90%')
+    events.input({ type: 'qube', runId: 'aaaaaaaaaaaaaaaaaaaaaaaa' })
+    await waitForRecovery()
+    events.input({ type: 'qube', runId: 'bbbbbbbbbbbbbbbbbbbbbbbb' })
+    pending[1]!.resolve(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).toBeNull()
+  })
+  it('cancels scheduled recovery and ignores late replies after teardown', async () => {
+    connect()
+    input()
+    replay()
+    events.teardown()
+    await waitForRecovery()
+    expect(actions.query).not.toHaveBeenCalled()
+    app.unmount()
+    app = createApp({ render: () => h(App) })
+    app.mount(root)
+    connect()
+    input()
+    replay()
+    await waitForRecovery()
+    events.teardown()
+    pending[0]!.resolve(saved)
+    events.result(saved)
+    await settle()
+    expect(root.querySelector('.plot svg')).toBeNull()
+    expect(root.querySelector('.alert')!.textContent).toContain('disconnected')
+  })
+  it('offers retry when only the chart failed and fails closed on a mismatched recovery response', async () => {
+    connect()
+    input()
+    events.result(fixture('chart-error'))
+    await settle()
+    expect(root.querySelector('[data-action="refresh"]')).not.toBeNull()
+    expect(actions.query).not.toHaveBeenCalled()
+    click('[data-action="refresh"]')
+    const wrong = structuredClone(saved)
+    wrong.runId = wrong.summary.runId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    pending[0]!.resolve(wrong)
+    await settle()
+    expect(root.querySelector('.alert')!.textContent).toContain('identity mismatch')
+    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
   })
 })

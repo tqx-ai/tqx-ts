@@ -402,6 +402,13 @@ configuration, including the support, privacy, and terms URLs, when adding other
 clients. Those fields do not automatically configure every client; cross-client
 reuse must be explicitly documented, as with OpenClaw's recommended prompts.
 
+ChatGPT Work uses the portable layout. The builder packages root `plugin.json`,
+`mcp.json`, `skills/`, referenced presentation assets, the shared README, and
+the license. Run `bun run plugin:chatgpt:build` and
+`bun run plugin:chatgpt:check` to generate and verify
+`dist/chatgpt-plugin.zip`. The release workflow stages it as
+`tqx-chatgpt-v<version>.zip`.
+
 ### Claude, Cowork, and Claude Code
 
 The [quickstart](https://claude.com/docs/plugins/quickstart.md),
@@ -486,7 +493,7 @@ sources produce identical archives. Generated output stays ignored by Git.
 both the directory and ZIP match their current sources, including resource
 contents and file lists. The focused tests in
 `scripts/test/claude-plugin.test.ts` run with the workspace unit suite. The
-release workflow stages a versioned `tqx-agent-plugin-claude-v<version>.zip`
+release workflow stages a versioned `tqx-claude-v<version>.zip`
 alongside the npm and standalone CLI artifacts.
 
 Load the generated directory with `claude --plugin-dir ./dist/claude-plugin`,

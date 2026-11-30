@@ -62,7 +62,12 @@ const metrics = v.object({
   equity: metric,
 })
 const section = v.object({
-  state: v.picklist(['ready', 'empty', 'error']),
+  state: v.pipe(
+    v.picklist(['ready', 'empty', 'error']),
+    v.description(
+      'Chart data availability: ready means curve points are available, empty means no points, and error means chart loading failed. This is not the host UI rendering state.',
+    ),
+  ),
   code: v.optional(text(128)),
   message: v.optional(text(300)),
 })

@@ -352,32 +352,43 @@ describe('CLI updates', () => {
     await expect(writeFile(target, binary)).resolves.toBeUndefined()
   })
 
-  it('prefers the verified gzip asset and installs the decompressed binary', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'tqx-update-'))
-    const target = join(directory, 'tqx')
-    await writeFile(target, 'old binary', { mode: 0o755 })
-    const binary = Buffer.from('new binary')
-    const compressed = gzipSync(binary)
-    const fetch = releaseFetch({
-      'https://example.test/tqx.gz': compressed,
-      'https://example.test/SHA256SUMS': `${sha256(binary)}  tqx-v0.4.0-linux-x64\n${sha256(compressed)}  tqx-v0.4.0-linux-x64.gz\n`,
-    })
-    const spawn = vi.fn(() => completedChild('0.4.0\n'))
+  it.each(['tqx-cli', 'tqx'])(
+    'installs the verified gzip asset with the %s prefix',
+    async (prefix) => {
+      const directory = await mkdtemp(join(tmpdir(), 'tqx-update-'))
+      const target = join(directory, 'tqx')
+      await writeFile(target, 'old binary', { mode: 0o755 })
+      const binary = Buffer.from('new binary')
+      const compressed = gzipSync(binary)
+      const name = `${prefix}-v0.4.0-linux-x64`
+      const check = standaloneCheck()
+      if (prefix === 'tqx-cli') {
+        check.release.assets.push({
+          name: `${name}.gz`,
+          browser_download_url: 'https://example.test/tqx.gz',
+        })
+      }
+      const fetch = releaseFetch({
+        'https://example.test/tqx.gz': compressed,
+        'https://example.test/SHA256SUMS': `${sha256(binary)}  ${name}\n${sha256(compressed)}  ${name}.gz\n`,
+      })
+      const spawn = vi.fn(() => completedChild('0.4.0\n'))
 
-    const result = await runUpdate(standaloneCheck(), {
-      process: runtime({ execPath: target, argv: ['tqx'] }),
-      fetch,
-      spawn: spawn as unknown as typeof nodeSpawn,
-    })
+      const result = await runUpdate(check, {
+        process: runtime({ execPath: target, argv: ['tqx'] }),
+        fetch,
+        spawn: spawn as unknown as typeof nodeSpawn,
+      })
 
-    expect(result).toMatchObject({ updated: true, method: 'standalone', install_path: target })
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
-      'https://example.test/SHA256SUMS',
-      'https://example.test/tqx.gz',
-    ])
-    expect(await readFile(target)).toEqual(binary)
-    expect((await stat(target)).mode & 0o777).toBe(0o755)
-  })
+      expect(result).toMatchObject({ updated: true, method: 'standalone', install_path: target })
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+        'https://example.test/SHA256SUMS',
+        'https://example.test/tqx.gz',
+      ])
+      expect(await readFile(target)).toEqual(binary)
+      expect((await stat(target)).mode & 0o777).toBe(0o755)
+    },
+  )
 
   it('rejects a gzip asset whose content does not match the raw binary checksum', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'tqx-update-'))

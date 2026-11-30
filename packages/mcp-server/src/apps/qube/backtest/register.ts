@@ -12,13 +12,17 @@ import { researchError } from '../../../research/errors'
 import { loadReport, type ReportContext } from '../../../research/backtest-report/load'
 import { REPORT_META, viewInput, summarySchema } from '../../../research/backtest-report/contract'
 import type { Report } from '../../../research/backtest-report/contract'
+import { backtestViewGuidance } from '../../../research/backtest-report/guidance'
 import { REPORT_URI } from './resource'
 
 function result(data: Report): CallToolResult {
   const summary = data.summary
   return {
     structuredContent: summary,
-    content: [{ type: 'text', text: JSON.stringify(summary) }],
+    content: [
+      { type: 'text', text: JSON.stringify(summary) },
+      { type: 'text', text: backtestViewGuidance },
+    ],
     _meta: { [REPORT_META]: data },
   }
 }
@@ -47,7 +51,8 @@ export function registerBacktestApp(server: McpServer, context: ReportContext) {
       title: 'Qube backtest report',
       icons: toolIcons.tqx_research_call,
       description:
-        'Show a read-only backtest report. Only TQX Qube is supported: pass type="qube". After a user-requested Qube backtest reaches status=succeeded, call this automatically unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, ID, or another request to show results. Also reopens existing runs. Does not start a backtest. Hosts without MCP Apps receive a text summary.',
+        'Show a read-only backtest report. Only TQX Qube is supported: pass type="qube". After a user-requested Qube backtest reaches status=succeeded, call this automatically unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, ID, or another request to show results. Also reopens existing runs. Does not start a backtest. ' +
+        backtestViewGuidance,
       inputSchema: toolSchema(viewInput),
       outputSchema: toolSchema(summarySchema),
       annotations,

@@ -305,9 +305,9 @@ signature).
 ## Implemented solution
 
 1. **gzip-compressed assets** (the `package-binaries` job in `.github/workflows/release.yml`):
-   `gzip -9 --keep --no-name tqx-v*`, with `SHA256SUMS` covering both the raw files and the `.gz`
-   files. Raw binaries are still published so `tqx self-update` in v0.5.0 and earlier can find its
-   assets.
+   Each `tqx-cli-v*` binary has a gzip copy. The workflow also publishes the raw and gzip files
+   under the original `tqx-v*` names for older CLIs and published install guides. `SHA256SUMS`
+   covers both sets of filenames.
 2. **`tqx self-update` prefers the `.gz` asset** (`packages/cli/src/update.ts`): the `.gz` asset is
    used only when `SHA256SUMS` covers it. The compressed hash is verified first, the decompressed
    binary is checked against the raw asset's hash, and then the existing "write temporary file →
@@ -324,7 +324,8 @@ signature).
      dialog or overwrite a developer's saved key) run only in `CI` by default; set
      `TQX_E2E_CREDENTIAL_STORE=1` to run them locally.
    - `scripts/verify-release-assets.ts <dir> <asset>` verifies `SHA256SUMS` and confirms that the
-     `.gz` decompresses to exactly the raw binary.
+     `.gz` decompresses to exactly the raw binary. It also checks that both legacy filenames
+     carry the same bytes and matching checksums.
    - A new `verify-binaries` matrix job verifies each asset on `ubuntu-latest`, `ubuntu-24.04-arm`,
      `macos-latest`, `macos-15-intel`, and `windows-latest`; the GitHub Release is created only
      after all of them pass.
@@ -354,7 +355,7 @@ them on exit codes).
 
 ### Why the macOS x64 asset is verified on `macos-15-intel`
 
-`tqx-v<version>-macos-x64` is for Intel Macs that predate Apple Silicon (M series). `macos-latest`
+`tqx-cli-v<version>-macos-x64` is for Intel Macs that predate Apple Silicon (M series). `macos-latest`
 is already arm64, and `macos-15-intel` is currently the only free standard GitHub runner on real
 Intel hardware.
 
