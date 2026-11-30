@@ -62,6 +62,77 @@ afterEach(() => {
 })
 
 describe('compact backtest card', () => {
+  it('plays iidx on selected button clicks by default and supports muting', async () => {
+    const audio = {
+      state: 'suspended',
+      destination: {},
+      resume: vi.fn(async () => {
+        audio.state = 'running'
+      }),
+      close: vi.fn(async () => {}),
+      decodeAudioData: vi.fn(async (_bytes: ArrayBuffer) => ({})),
+      createGain: vi.fn(() => ({ gain: { value: 1 }, connect: vi.fn() })),
+      createBufferSource: vi.fn(() => ({ connect: vi.fn(), start })),
+    }
+    const start = vi.fn()
+    const createContext = vi.fn(function () {
+      return audio
+    })
+    vi.stubGlobal('AudioContext', createContext)
+    const sound = root.querySelector<HTMLButtonElement>('.sound-toggle')!
+    expect(sound.getAttribute('aria-pressed')).toBe('true')
+    expect(createContext).not.toHaveBeenCalled()
+
+    click('[data-action="analyze"]')
+    expect(audio.resume).toHaveBeenCalledOnce()
+    expect(actions.analyze).toHaveBeenCalledOnce()
+    await settle()
+    const bytes = audio.decodeAudioData.mock.calls[0]![0]
+    expect(new Uint8Array(bytes).slice(0, 3)).toEqual(new Uint8Array([73, 68, 51]))
+    expect(start).toHaveBeenCalledExactlyOnceWith(0, expect.any(Number), 0.2)
+    expect([1, 2, 3, 4]).toContain(start.mock.calls[0]![1])
+
+    sound.click()
+    await settle()
+    expect(sound.getAttribute('aria-pressed')).toBe('false')
+    click('[data-action="analyze"]')
+    await settle()
+    expect(actions.analyze).toHaveBeenCalledTimes(2)
+    expect(start).toHaveBeenCalledTimes(1)
+
+    sound.click()
+    const info = root.querySelector<HTMLButtonElement>('.metric-info')!
+    info.dispatchEvent(new Event('pointerenter', { bubbles: true }))
+    await settle()
+    expect(start).toHaveBeenCalledTimes(1)
+    info.click()
+    await settle()
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(audio.decodeAudioData).toHaveBeenCalledOnce()
+    app.unmount()
+    expect(audio.close).toHaveBeenCalledOnce()
+  })
+
+  it('keeps analysis usable when the host rejects audio playback', async () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        state = 'suspended'
+        async resume() {
+          throw new Error('Audio playback denied')
+        }
+        async decodeAudioData() {
+          return {}
+        }
+        async close() {}
+      },
+    )
+    click('[data-action="analyze"]')
+    await settle()
+    expect(actions.analyze).toHaveBeenCalledOnce()
+    expect(root.querySelector('.alert')).toBeNull()
+  })
+
   it('shows only the curve, four metrics and strategy identity, with analysis in the heading', () => {
     expect(root.querySelector('h1')!.textContent).toBe('Adaptive momentum')
     expect(root.querySelector('.plot svg')).not.toBeNull()
@@ -117,7 +188,7 @@ describe('compact backtest card', () => {
   })
   it('sends actual metrics and inspected samples to analysis', async () => {
     root
-      .querySelector('svg')!
+      .querySelector('.plot svg')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
     await settle()
     click('[data-action="analyze"]')

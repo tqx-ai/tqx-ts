@@ -4,6 +4,7 @@ import type { Summary } from '../../../../research/backtest-report/contract'
 import { numeric } from '../format'
 
 const props = defineProps<{ summary?: Summary }>()
+const emit = defineEmits<{ toggleHelp: [] }>()
 const metrics = [
   [
     'totalReturn',
@@ -66,6 +67,7 @@ function leave() {
   if (!pinned) timer = setTimeout(close, 140)
 }
 function toggle(event: Event, index: number) {
+  emit('toggleHelp')
   if (help.value?.button === event.currentTarget && pinned) close()
   else {
     void show(event, index)
