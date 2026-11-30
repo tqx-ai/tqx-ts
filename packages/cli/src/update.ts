@@ -473,7 +473,12 @@ async function updateStandalone(
     throw new UpdateError(
       `Standalone updates are unavailable for ${process.platform}/${process.arch}.`,
     )
-  const expectedName = `tqx-v${check.latest_version}-${platform}-${arch}${platform === 'windows' ? '.exe' : ''}`
+  const suffix = `v${check.latest_version}-${platform}-${arch}${platform === 'windows' ? '.exe' : ''}`
+  const preferredName = `tqx-cli-${suffix}`
+  const hasPreferredAsset = check.release.assets.some(
+    (item) => item.name === preferredName || item.name === `${preferredName}.gz`,
+  )
+  const expectedName = hasPreferredAsset ? preferredName : `tqx-${suffix}`
   const rawAsset = check.release.assets.find((item) => item.name === expectedName)
   const compressedAsset = check.release.assets.find((item) => item.name === `${expectedName}.gz`)
   const sums = check.release.assets.find((item) => item.name === 'SHA256SUMS')

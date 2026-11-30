@@ -75,9 +75,9 @@ Then choose exactly one path:
 | No `tqx`; Windows ARM64, or any other OS/CPU                   | **Step 3: npm fallback**                                              |
 | `tqx` exists but fails to start                                | Find the symptom in **Troubleshooting**                               |
 
-Release assets are named `tqx-v<version>-<os>-<arch>` with `<os>` in `macos`, `linux`, `windows`
+Release assets use `tqx-cli-v<version>-<os>-<arch>` with `<os>` in `macos`, `linux`, `windows`
 and `<arch>` in `x64`, `arm64`. Windows assets end in `.exe`. Each binary also has a smaller `.gz`
-copy. There is no Windows ARM64 binary.
+copy. Older releases use the `tqx-v` prefix. Windows builds are available for x64.
 
 ## Step 2A: Install the standalone binary on macOS or Linux
 
@@ -91,13 +91,19 @@ URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/tqx-ai/t
 VERSION=${URL##*/v}
 case "$(uname -s)" in Darwin) OS=macos ;; Linux) OS=linux ;; *) echo "unsupported OS: $(uname -s)" >&2; exit 1 ;; esac
 case "$(uname -m)" in x86_64|amd64) ARCH=x64 ;; arm64|aarch64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; exit 1 ;; esac
-ASSET="tqx-v${VERSION}-${OS}-${ARCH}"
+ASSET="tqx-cli-v${VERSION}-${OS}-${ARCH}"
 BASE="https://github.com/tqx-ai/tqx-ts/releases/download/v${VERSION}"
 TMP=$(mktemp -d)
-curl -fL --retry 2 -o "$TMP/$ASSET.gz" "$BASE/$ASSET.gz"
 curl -fsSL -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS"
+CHECKSUM=$(awk -v file="$ASSET.gz" '$2 == file' "$TMP/SHA256SUMS")
+if [ -z "$CHECKSUM" ]; then
+  ASSET="tqx-v${VERSION}-${OS}-${ARCH}"
+  CHECKSUM=$(awk -v file="$ASSET.gz" '$2 == file' "$TMP/SHA256SUMS")
+fi
+test -n "$CHECKSUM"
+curl -fL --retry 2 -o "$TMP/$ASSET.gz" "$BASE/$ASSET.gz"
 if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"; else SUM="shasum -a 256"; fi
-(cd "$TMP" && grep " $ASSET.gz\$" SHA256SUMS | $SUM -c -)
+(cd "$TMP" && printf '%s\n' "$CHECKSUM" | $SUM -c -)
 mkdir -p "$HOME/.local/bin"
 gunzip -c "$TMP/$ASSET.gz" > "$HOME/.local/bin/tqx"
 chmod +x "$HOME/.local/bin/tqx"
@@ -130,13 +136,19 @@ Run this block in PowerShell as one command:
 $ErrorActionPreference = 'Stop'
 $url = curl.exe -fsSLI -o NUL -w '%{url_effective}' https://github.com/tqx-ai/tqx-ts/releases/latest
 $version = $url.Split('/')[-1].TrimStart('v')
-$asset = "tqx-v$version-windows-x64.exe"
+$asset = "tqx-cli-v$version-windows-x64.exe"
 $base = "https://github.com/tqx-ai/tqx-ts/releases/download/v$version"
+$checksums = (curl.exe -fsSL "$base/SHA256SUMS") -split "`n"
+$line = $checksums | Where-Object { $_.TrimEnd() -match "\s$([regex]::Escape($asset))$" }
+if (-not $line) {
+  $asset = "tqx-v$version-windows-x64.exe"
+  $line = $checksums | Where-Object { $_.TrimEnd() -match "\s$([regex]::Escape($asset))$" }
+}
+if (-not $line) { throw "Missing SHA256 checksum for $asset" }
 $binDir = Join-Path $HOME '.local\bin'
 New-Item -ItemType Directory -Force $binDir | Out-Null
 $tmp = Join-Path $env:TEMP $asset
 curl.exe -fL --retry 2 -o $tmp "$base/$asset"
-$line = (curl.exe -fsSL "$base/SHA256SUMS") -split "`n" | Where-Object { $_ -match "\s$([regex]::Escape($asset))$" }
 $expected = ($line -split '\s+')[0]
 if ((Get-FileHash $tmp -Algorithm SHA256).Hash -ne $expected) { throw "SHA256 mismatch for $asset" }
 Move-Item -Force $tmp (Join-Path $binDir 'tqx.exe')
@@ -326,7 +338,7 @@ is already in place, repair it; do not download it again.
 | Symptom                                                                                        | Meaning                                                                                                                                                    | Fix                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Permission denied` when running `~/.local/bin/tqx`                                            | The file was downloaded without the executable bit                                                                                                         | `chmod +x ~/.local/bin/tqx`, then `tqx --version`. Do not download again.                                                                                                                                                                                                                                                          |
-| `curl: (22) ... 404` while downloading a release asset                                         | The asset name or version in the URL is wrong (for example `darwin` instead of `macos`, or a missing `v`)                                                  | Assets are `tqx-v<version>-<os>-<arch>[.exe][.gz]` with `<os>` in `macos`, `linux`, `windows`. Run the Step 2A or 2B block, which builds the correct name.                                                                                                                                                                         |
+| `curl: (22) ... 404` while downloading a release asset                                         | The asset name or version in the URL is wrong (for example `darwin` instead of `macos`, or a missing `v`)                                                  | Run Step 2A or 2B to select the asset name from the release checksums.                                                                                                                                                                                                                                                             |
 | `command not found: tqx` right after installing, or in a new session                           | `~/.local/bin` is not on this shell's `PATH`                                                                                                               | Check `ls -l ~/.local/bin/tqx`. If it exists, do not reinstall: run `export PATH="$HOME/.local/bin:$PATH"`, and make sure the startup file (`~/.zshrc` for zsh, `~/.bashrc` for Linux bash, `~/.bash_profile` for macOS bash) contains `export PATH="$HOME/.local/bin:$PATH"`; append it if missing. Then `tqx --version`.         |
 | `sh: tqx: command not found` (exit 127) from `npx`/`bunx`/`pnpm dlx` inside a project          | The temporary runner did not put the binary on `PATH`, which happens inside npm/Bun workspaces. The CLI never started; this says nothing about the API key | Install globally (Step 1 to 3) and call `tqx` directly. If a temporary runner is required, run it from outside the workspace: `(cd /tmp && npx --yes @tqx-ai/cli@<version> status --json)`.                                                                                                                                        |
 | `npm ERR! code EACCES` / `permission denied` under `/usr/lib/node_modules` or `/usr/local/lib` | npm's global prefix is a system directory                                                                                                                  | Do not use `sudo`. Prefer the standalone binary (Step 2A/2B). If npm is required: `npm config set prefix "$HOME/.local"`, then repeat the npm install; the binary lands in `~/.local/bin`.                                                                                                                                         |

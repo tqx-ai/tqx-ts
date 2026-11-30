@@ -766,7 +766,7 @@ for (const testCase of cases) {
   // Publish the asset under both architectures: an emulated binary (for example x64 under
   // Rosetta) reports a different process.arch than this script.
   const assetNames = ['x64', 'arm64'].map(
-    (arch) => `tqx-v99.0.0-${platform}-${arch}${platform === 'windows' ? '.exe' : ''}`,
+    (arch) => `tqx-cli-v99.0.0-${platform}-${arch}${platform === 'windows' ? '.exe' : ''}`,
   )
   const compressed = gzipSync(payload)
   const sums = assetNames

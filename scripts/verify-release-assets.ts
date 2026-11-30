@@ -32,6 +32,17 @@ const compressed = readFileSync(join(directory, compressedName))
 expect(checksums.get(assetName) === sha256(raw), `SHA256SUMS matches ${assetName}`)
 expect(checksums.get(compressedName) === sha256(compressed), `SHA256SUMS matches ${compressedName}`)
 expect(gunzipSync(compressed).equals(raw), `${compressedName} decompresses to ${assetName}`)
+if (assetName.startsWith('tqx-cli-v')) {
+  const legacyName = assetName.replace(/^tqx-cli-v/, 'tqx-v')
+  for (const [legacyAsset, content] of [
+    [legacyName, raw],
+    [`${legacyName}.gz`, compressed],
+  ] as const) {
+    const legacy = readFileSync(join(directory, legacyAsset))
+    expect(checksums.get(legacyAsset) === sha256(legacy), `SHA256SUMS matches ${legacyAsset}`)
+    expect(legacy.equals(content), `${legacyAsset} matches the current asset`)
+  }
+}
 process.stdout.write(
   `${assetName}: ${mebibytes(raw.length)} raw, ${mebibytes(compressed.length)} gzip\n`,
 )
