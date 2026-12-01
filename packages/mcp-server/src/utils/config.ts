@@ -1,3 +1,5 @@
+export const DEFAULT_WEB_BASE_URL = 'https://www.tqx.ai'
+
 export function configurationError(name: string): Error {
   // Configuration values can contain accidentally pasted credentials; never echo them.
   return new Error(`[mcp-config] Invalid or missing ${name}`)
@@ -19,6 +21,13 @@ export function parsePublicUrl(value: string, name: string, production: boolean)
   } catch {
     throw configurationError(name)
   }
+}
+
+export function parseWebBaseUrl(value: string | undefined, production: boolean): string {
+  const name = 'TQX_WEB_BASE_URL'
+  const url = parsePublicUrl(value?.trim() ?? DEFAULT_WEB_BASE_URL, name, production)
+  if (url.pathname !== '/') throw configurationError(name)
+  return url.origin
 }
 
 export function parseList(value: string, name: string, allowEmpty = false): string[] {

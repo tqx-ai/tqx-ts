@@ -73,7 +73,7 @@ export function createServer(
       gateway: options.researchGateway,
       now: options.now,
     })
-    registerReportResource(server, context?.authInfo)
+    registerReportResource(server, context?.authInfo, options.webBaseUrl)
     registerStrategyResources(server, strategyContext)
     registerFactorResources(server, strategyContext)
     registerResearchResourceList(

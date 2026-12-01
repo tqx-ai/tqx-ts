@@ -3,8 +3,16 @@ import * as v from 'valibot'
 import { date, revision } from '../../utils/research-values'
 import { ResearchError } from '../errors'
 import { runOutput, chartOutput, resultOutput } from '../schemas'
-import { chartSchema, reportSchema, resultSchema, summarySchema } from './contract'
-import type { Summary, ChartData, ResultPage } from './contract'
+import {
+  chartSchema,
+  CHART_PREVIEW_MAX_POINTS,
+  reportSchema,
+  resultSchema,
+  SUMMARY_BUDGET,
+  summarySchema,
+  viewSummarySchema,
+} from './contract'
+import type { Summary, ChartData, Report, ResultPage, ViewSummary } from './contract'
 
 export function validate<T extends v.GenericSchema>(schema: T, value: unknown): v.InferOutput<T> {
   const parsed = v.safeParse(schema, value)
@@ -223,6 +231,43 @@ export function enforceBudget(value: unknown, limit: number) {
     )
 }
 
+export function summarizeReport({ summary, chart }: Report): ViewSummary {
+  if (!chart || summary.sections.chart.state !== 'ready') return summary
+  const first = chart.points.findIndex(({ equity }) => equity !== null)
+  const last = chart.points.findLastIndex(({ equity }) => equity !== null)
+  if (first < 0) return summary
+  const count = last - first + 1
+  const sampleCount = Math.min(count, CHART_PREVIEW_MAX_POINTS)
+  let previous = first
+  const points = Array.from({ length: sampleCount }, (_, index) => {
+    const current = first + Math.round((index * (count - 1)) / Math.max(1, sampleCount - 1))
+    const point = chart.points[current]!
+    const crossedGap = chart.points
+      .slice(previous + 1, current)
+      .some(({ equity, breakBefore }) => equity === null || breakBefore)
+    previous = current
+    return crossedGap ? { ...point, breakBefore: true } : point
+  })
+  const output = v.safeParse(viewSummarySchema, {
+    ...summary,
+    chartPreview: {
+      points,
+      sampled: chart.sampled || sampleCount < count,
+      sourceCount: chart.sourceCount,
+      totalCount: chart.totalCount,
+      partial: chart.partial,
+      complete: chart.complete,
+    },
+  })
+  if (
+    !output.success ||
+    new TextEncoder().encode(JSON.stringify(output.output)).length > SUMMARY_BUDGET
+  ) {
+    return summary
+  }
+  return output.output
+}
+
 export function report(
   summary: Summary,
   chart: ChartData | null,
@@ -234,13 +279,15 @@ export function report(
       'Chart unavailable. Metrics remain available; refresh or narrow the range.',
     )
   } else if (chart) {
-    summary.sections.chart = { state: chart.points.length ? 'ready' : 'empty' }
+    summary.sections.chart = {
+      state: chart.points.some(({ equity }) => equity !== null) ? 'ready' : 'empty',
+    }
     if (chart.sampled)
       summary.warnings.push('Curve is sampled; inspection snaps to returned samples.')
     if (chart.partial || chart.complete !== true)
       summary.warnings.push('Chart completeness is not confirmed; available data may be partial.')
   }
-  enforceBudget(summary, 16_384)
+  enforceBudget(summary, SUMMARY_BUDGET)
   const result = validate(reportSchema, {
     schemaVersion: 1,
     type: 'qube',

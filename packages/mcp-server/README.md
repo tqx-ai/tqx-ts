@@ -43,11 +43,12 @@ build variables and are not embedded by tsdown. The package maintains its own
 | `TQX_MCP_ALLOWED_HOSTS`   | Comma-separated hostnames without scheme or port, such as `www.tqx.trade,127.0.0.1,localhost,[::1]`.                                   |
 | `TQX_MCP_ALLOWED_ORIGINS` | Comma-separated exact browser origins, including scheme and port. An explicitly empty value permits native clients only.               |
 
-`TQX_WEB_BASE_URL` configures the frontend origin used by the Backtest App's
-**View details** link: `${TQX_WEB_BASE_URL}/qube/strategies/${strategyId}`. It defaults
-to `https://www.tqx.ai`; set it in `packages/mcp-server/.env` for another deployment.
-It is read at server startup, so changing it requires a restart, not a UI rebuild.
-Only an HTTP(S) origin is accepted; production requires HTTPS.
+`TQX_WEB_BASE_URL` sets the origin for strategy links and defaults to `https://www.tqx.ai`.
+The MCP server reads it at startup and uses it for strategy URLs in tool responses.
+When serving the Backtest App HTML, the server includes the same origin in a meta tag.
+**Open in browser** uses that origin when the saved response has only a strategy ID.
+UAT and production can deploy the same image tag and set their own value at startup.
+Use an HTTPS origin in production. Local development also accepts HTTP origins.
 
 All four `TQX_MCP_*` variables above must be explicitly set. Invalid or missing configuration stops
 startup; there is no anonymous fallback. Production URLs/origins must use HTTPS.
@@ -417,7 +418,8 @@ Report failures retry the same run; failed/cancelled runs remain labelled accord
 
 The tool requires `research:read`. Its standard `_meta.ui.resourceUri` references
 `ui://tqx/qube/backtest/report-v1.html` (`text/html;profile=mcp-app`). Model-visible
-content is a bounded summary; chart data stays in `_meta["tqx.trade/backtest-view"]`.
+content is a bounded summary with up to 64 strategy curve samples when available.
+The full chart stays in `_meta["tqx.trade/backtest-view"]`.
 The App queries through `tqx_research_call`, visible to both model and App. A
 central UI adapter calls only `strategy.backtest.get`, `backtest.chart.get` and
 `backtest.result.get`; no separate query tool is registered. Existing public
@@ -428,9 +430,10 @@ rule, not access control. Text-only hosts receive the opener's bounded summary.
 
 Historical cards can recover without the opener's private `_meta` payload. The
 App validates the original tool input or public summary (including compatible JSON
-text), shows any validated saved metrics, and waits 700 ms for history/initialization
-before one automatic read of that run through the existing Research actions.
-Complete snapshots require no recovery query. Each mounted App attempts automatic
+text). Complete snapshots and summaries with validated curve samples render without
+a recovery query. Otherwise, the App shows any saved metrics and waits 700 ms for
+history and initialization before one automatic read of that run through the
+existing Research actions. Each mounted App attempts automatic
 recovery at most once per run; further attempts require **Retry**. While waiting or
 loading, the existing Loading animation replaces the empty curve message and a
 disabled **Retry** occupies the heading action. A recoverable failure enables

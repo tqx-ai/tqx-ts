@@ -2,14 +2,15 @@
 import { computed } from 'vue'
 import type { Summary } from '../../../../research/backtest-report/contract'
 import { formatValue } from '../format'
+import { buildBacktestStrategyUrl } from '../strategy-url'
 
 const props = defineProps<{ summary?: Summary; canOpenLink: boolean }>()
 const emit = defineEmits<{ openLink: [url: string] }>()
-const strategyUrl = computed(() =>
-  props.summary
-    ? `https://www.tqx.ai/qube/strategies/${encodeURIComponent(props.summary.strategyId)}`
-    : '',
-)
+const strategyUrl = computed(() => {
+  const summary = props.summary
+  if (!summary) return ''
+  return summary.strategyUrl ?? buildBacktestStrategyUrl(summary.strategyId)
+})
 const parameters = computed(() => {
   const s = props.summary
   return s

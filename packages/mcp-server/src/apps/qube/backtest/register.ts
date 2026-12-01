@@ -10,13 +10,18 @@ import {
 } from '../../../auth/tool-challenge'
 import { researchError } from '../../../research/errors'
 import { loadReport, type ReportContext } from '../../../research/backtest-report/load'
-import { REPORT_META, viewInput, summarySchema } from '../../../research/backtest-report/contract'
+import {
+  REPORT_META,
+  viewInput,
+  viewSummarySchema,
+} from '../../../research/backtest-report/contract'
 import type { Report } from '../../../research/backtest-report/contract'
+import { summarizeReport } from '../../../research/backtest-report/project'
 import { backtestViewGuidance } from '../../../research/backtest-report/guidance'
 import { REPORT_URI } from './resource'
 
 function result(data: Report): CallToolResult {
-  const summary = data.summary
+  const summary = summarizeReport(data)
   return {
     structuredContent: summary,
     content: [
@@ -54,7 +59,7 @@ export function registerBacktestApp(server: McpServer, context: ReportContext) {
         'Show a read-only backtest report. Only TQX Qube is supported: pass type="qube". After a user-requested Qube backtest reaches status=succeeded, call this automatically unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, ID, or another request to show results. Also reopens existing runs. Does not start a backtest. ' +
         backtestViewGuidance,
       inputSchema: toolSchema(viewInput),
-      outputSchema: toolSchema(summarySchema),
+      outputSchema: toolSchema(viewSummarySchema),
       annotations,
       scopeChallenge: requireScopes('research:read'),
       _meta: {
