@@ -1,5 +1,6 @@
 import type { AuthInfo } from '@modelcontextprotocol/server'
 
+import { buildStrategyUrl } from '../../utils/strategy-url'
 import { ResearchError, researchError } from '../errors'
 import type { ResearchGateway } from '../gateway'
 import { readBacktest, readBacktestChart } from '../backtests'
@@ -35,13 +36,12 @@ export async function loadReport(context: ReportContext, input: Identity): Promi
     new Date((context.now ?? Date.now)()).toISOString(),
     run.value,
   )
+  const strategyUrl = buildStrategyUrl(summary.strategyId, context.webBaseUrl)
+  summary.strategyUrl = strategyUrl
   return {
     ...(curve.status === 'fulfilled'
       ? report(summary, curve.value)
       : report(summary, null, researchError(curve.reason))),
-    strategyUrl: new URL(
-      `/qube/strategies/${encodeURIComponent(summary.strategyId)}`,
-      context.webBaseUrl ?? 'https://www.tqx.ai',
-    ).href,
+    strategyUrl,
   }
 }

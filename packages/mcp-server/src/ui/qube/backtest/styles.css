@@ -249,11 +249,12 @@ h1 {
     sans-serif;
 }
 .chart-empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
   display: grid;
   place-content: center;
   color: var(--faint);
-  min-height: 180px;
-  margin: 0;
   text-align: center;
   font-size: 12px;
 }
@@ -296,33 +297,7 @@ h1 {
   text-underline-offset: 4px;
 }
 .report-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   padding: 16px 4px 0;
-}
-.sound-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10px;
-}
-.sound-toggle::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-.sound-toggle[aria-pressed='true']::before {
-  border-color: var(--accent);
-  background: var(--accent);
 }
 .brand-signature {
   display: flex;

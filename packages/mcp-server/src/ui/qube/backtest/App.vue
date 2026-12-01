@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import MetricsPanel from './components/MetricsPanel.vue'
 import BacktestCurve from './components/BacktestCurve.vue'
 import BrandSignature from './components/BrandSignature.vue'
+import { buildBacktestStrategyUrl } from './strategy-url'
 import { useButtonSound } from './use-button-sound'
 import { useReport } from './use-report'
 
@@ -22,9 +23,14 @@ const {
   refreshing,
   refresh,
 } = useReport()
-const { soundEnabled, toggleSound, playButtonSound } = useButtonSound()
+const playButtonSound = useButtonSound()
 const selection = shallowRef<Record<string, unknown>>({})
 const canOpenLink = computed(() => connected.value && !!capabilities.value.openLinks)
+const detailsUrl = computed(() => report.value?.strategyUrl ?? summary.value?.strategyUrl)
+const recoveryUrl = computed(() => {
+  if (!showRecovery.value || canRetry.value || refreshing.value || autoPending.value) return
+  return detailsUrl.value ?? (summary.value && buildBacktestStrategyUrl(summary.value.strategyId))
+})
 watch(
   () => identity.value?.runId,
   () => {
@@ -32,9 +38,9 @@ watch(
   },
 )
 function details(event: MouseEvent) {
-  if (!canOpenLink.value || !report.value?.strategyUrl) return
+  if (!canOpenLink.value) return
   event.preventDefault()
-  void openLink(report.value.strategyUrl)
+  void openLink((event.currentTarget as HTMLAnchorElement).href)
 }
 function analyzeSelection() {
   void playButtonSound()
@@ -49,7 +55,7 @@ function analyzeSelection() {
         <header class="report-heading">
           <h1 id="report-title">{{ summary?.title ?? 'Backtest report' }}</h1>
           <button
-            v-if="showRecovery"
+            v-if="showRecovery && (canRetry || autoPending)"
             type="button"
             data-action="refresh"
             class="secondary analyze-button"
@@ -60,7 +66,7 @@ function analyzeSelection() {
             Retry
           </button>
           <button
-            v-else-if="connected && capabilities.message?.text"
+            v-else-if="!showRecovery && connected && capabilities.message?.text"
             type="button"
             data-action="analyze"
             class="secondary analyze-button"
@@ -98,7 +104,18 @@ function analyzeSelection() {
             :report="report"
             :loading="refreshing || autoPending"
             @selection="selection = $event"
-          />
+          >
+            <template v-if="recoveryUrl" #empty>
+              <a
+                class="strategy-link secondary"
+                :href="recoveryUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click="details"
+                >Open in browser <span aria-hidden="true">↗</span></a
+              >
+            </template>
+          </BacktestCurve>
           <MetricsPanel :key="identity?.runId" :summary="summary" @toggle-help="playButtonSound" />
         </div>
         <footer class="card-footer">
@@ -106,9 +123,9 @@ function analyzeSelection() {
             <span>Strategy ID</span><code>{{ summary?.strategyId ?? '—' }}</code>
           </div>
           <a
-            v-if="report?.strategyUrl"
+            v-if="report && detailsUrl && !recoveryUrl"
             class="strategy-link"
-            :href="report.strategyUrl"
+            :href="detailsUrl"
             target="_blank"
             rel="noopener noreferrer"
             @click="details"
@@ -117,10 +134,6 @@ function analyzeSelection() {
         </footer>
       </div>
     </article>
-    <BrandSignature>
-      <button type="button" class="sound-toggle" :aria-pressed="soundEnabled" @click="toggleSound">
-        Sound
-      </button>
-    </BrandSignature>
+    <BrandSignature />
   </main>
 </template>

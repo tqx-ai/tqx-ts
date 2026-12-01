@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount } from 'vue'
 import iidx from './assets/iidx.mp3?inline'
 
 // Button Sounds' iidx sprite has four press samples at 1, 2, 3, and 4 seconds.
@@ -6,20 +6,13 @@ const pressOffsets = [1, 2, 3, 4]
 const buttonVolume = 0.35
 
 export function useButtonSound() {
-  const soundEnabled = ref(true)
   let context: AudioContext | undefined
   let clip: Promise<AudioBuffer> | undefined
   let volume: GainNode | undefined
   let latestClick = 0
 
-  function toggleSound() {
-    soundEnabled.value = !soundEnabled.value
-    latestClick++
-    if (volume) volume.gain.value = soundEnabled.value ? buttonVolume : 0
-  }
-
   async function playButtonSound() {
-    if (!soundEnabled.value || typeof AudioContext === 'undefined') return
+    if (typeof AudioContext === 'undefined') return
     const click = ++latestClick
     try {
       const audio = (context ??= new AudioContext())
@@ -51,5 +44,5 @@ export function useButtonSound() {
     void context?.close().catch(() => {})
   })
 
-  return { soundEnabled, toggleSound, playButtonSound }
+  return playButtonSound
 }

@@ -4,16 +4,22 @@ import { createApp, h, nextTick } from 'vue'
 import type { App as VueApp } from 'vue'
 
 import App from '../src/ui/qube/backtest/App.vue'
+import FrozenParameters from '../src/ui/qube/backtest/components/FrozenParameters.vue'
 import type { HostActions, HostEvents } from '../src/ui/qube/backtest/adapters/host'
 import type { QueryResult } from '../src/research/backtest-report/contract'
 import { ReportLoadError } from '../src/ui/qube/backtest/adapters/load-error'
+import { readReplay } from '../src/ui/qube/backtest/adapters/replay'
+import { summarizeReport } from '../src/research/backtest-report/project'
 import { RESTORE_GRACE_MS } from '../src/ui/qube/backtest/use-report'
 import { fixture } from '../src/ui/qube/backtest/dev/fixtures'
+import { BACKTEST_WEB_BASE_URL_META } from '../src/utils/backtest-html'
 
 const bridge = vi.hoisted(() => ({ connect: vi.fn() }))
 vi.mock('../src/ui/qube/backtest/adapters/host', () => ({ connectHost: bridge.connect }))
 
 let events: HostEvents, app: VueApp, root: HTMLElement, actions: HostActions
+let webBaseUrlMeta: HTMLMetaElement
+const runtimeWebBaseUrl = 'https://runtime-web.example.test'
 const pending: Array<{ resolve(value: QueryResult): void; reject(reason: Error): void }> = []
 async function settle() {
   await nextTick()
@@ -33,6 +39,10 @@ async function waitForRecovery() {
   await settle()
 }
 beforeEach(async () => {
+  webBaseUrlMeta = document.createElement('meta')
+  webBaseUrlMeta.name = BACKTEST_WEB_BASE_URL_META
+  webBaseUrlMeta.content = runtimeWebBaseUrl
+  document.head.append(webBaseUrlMeta)
   pending.length = 0
   actions = {
     query: vi.fn(
@@ -68,13 +78,40 @@ beforeEach(async () => {
 })
 afterEach(() => {
   app.unmount()
+  webBaseUrlMeta.remove()
   root.remove()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
+describe('frozen parameters', () => {
+  it.each([
+    ['the report URL', 'https://web.example.test'],
+    ['the runtime origin for historical reports', undefined],
+  ])('opens the Strategy ID using %s', (_label, origin) => {
+    const summary = fixture('hk-loss').summary
+    const path = `/qube/strategies/${summary.strategyId}`
+    const strategyUrl = origin ? origin + path : undefined
+    const onOpenLink = vi.fn()
+    app.unmount()
+    app = createApp({
+      render: () =>
+        h(FrozenParameters, {
+          summary: { ...summary, strategyUrl },
+          canOpenLink: true,
+          onOpenLink,
+        }),
+    })
+    app.mount(root)
+    const link = root.querySelector<HTMLAnchorElement>('a.strategy-link')!
+    expect(link.href).toBe((origin ?? runtimeWebBaseUrl) + path)
+    link.click()
+    expect(onOpenLink).toHaveBeenCalledExactlyOnceWith(link.href)
+  })
+})
+
 describe('compact backtest card', () => {
-  it('plays iidx on selected button clicks by default and supports muting', async () => {
+  it('plays iidx on Analyze and metric help clicks without a Sound control', async () => {
     const audio = {
       state: 'suspended',
       destination: {},
@@ -91,8 +128,7 @@ describe('compact backtest card', () => {
       return audio
     })
     vi.stubGlobal('AudioContext', createContext)
-    const sound = root.querySelector<HTMLButtonElement>('.sound-toggle')!
-    expect(sound.getAttribute('aria-pressed')).toBe('true')
+    expect(root.querySelector('.report-footer button')).toBeNull()
     expect(createContext).not.toHaveBeenCalled()
 
     click('[data-action="analyze"]')
@@ -104,15 +140,6 @@ describe('compact backtest card', () => {
     expect(start).toHaveBeenCalledExactlyOnceWith(0, expect.any(Number), 0.2)
     expect([1, 2, 3, 4]).toContain(start.mock.calls[0]![1])
 
-    sound.click()
-    await settle()
-    expect(sound.getAttribute('aria-pressed')).toBe('false')
-    click('[data-action="analyze"]')
-    await settle()
-    expect(actions.analyze).toHaveBeenCalledTimes(2)
-    expect(start).toHaveBeenCalledTimes(1)
-
-    sound.click()
     const info = root.querySelector<HTMLButtonElement>('.metric-info')!
     info.dispatchEvent(new Event('pointerenter', { bubbles: true }))
     await settle()
@@ -298,6 +325,30 @@ describe('historical card recovery', () => {
       summary: saved.summary,
       reason: 'missing',
     })
+  it.each(['structured', 'text'])(
+    'renders the curve from a %s summary with no private metadata or server tools',
+    async (format) => {
+      connect(false)
+      const summary = summarizeReport(saved)
+      events.replay(
+        readReplay(
+          format === 'structured'
+            ? { structuredContent: summary }
+            : { content: [{ type: 'text', text: JSON.stringify(summary) }] },
+        ),
+      )
+      input()
+      await waitForRecovery()
+      expect(root.querySelector('.plot .strategy-line')).not.toBeNull()
+      expect(root.querySelector('.alert')).toBeNull()
+      expect(actions.query).not.toHaveBeenCalled()
+
+      events.result(saved)
+      events.replay(readReplay({ structuredContent: { ...summary, title: 'Stale preview' } }))
+      await settle()
+      expect(root.querySelector('h1')?.textContent).toBe(saved.summary.title)
+    },
+  )
   it('displays saved metrics before initialization, recovers once and keeps the same run', async () => {
     replay()
     input()
@@ -364,7 +415,8 @@ describe('historical card recovery', () => {
     input()
     await waitForRecovery()
     expect(root.querySelector('.alert')!.textContent).toBe('Report identity mismatch.')
-    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    expect(root.querySelector('[data-action="refresh"]')).toBeNull()
+    expect(root.querySelector('.chart-empty a')).toBeNull()
   })
   it('does not schedule empty recovery timers or replace errors after an attempted recovery', async () => {
     connect()
@@ -403,10 +455,14 @@ describe('historical card recovery', () => {
       expect(root.querySelector('.alert')!.textContent).toContain(
         code === 'TIMEOUT' ? 'Loading timed out' : 'identity mismatch',
       )
-      expect(root.querySelector('.chart-empty')!.textContent).toBe('Chart data unavailable.')
-      expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(
-        code === 'IDENTITY_MISMATCH',
-      )
+      const retry = root.querySelector<HTMLButtonElement>('[data-action="refresh"]')
+      if (code === 'IDENTITY_MISMATCH') {
+        expect(retry).toBeNull()
+        expect(root.querySelector('.chart-empty a')?.textContent).toContain('Open in browser')
+      } else {
+        expect(retry?.disabled).toBe(false)
+        expect(root.querySelector('.chart-empty')?.textContent).toBe('Chart data unavailable.')
+      }
     },
   )
   it('accepts a repaired chart when its fetchedAt is unchanged', async () => {
@@ -458,10 +514,23 @@ describe('historical card recovery', () => {
   })
   it('shows summary-only limitations and never guesses a missing backtest ID', async () => {
     connect(false)
-    replay()
+    events.replay({
+      identity: { type: 'qube', runId: saved.runId },
+      summary: { ...saved.summary, strategyUrl: undefined },
+      reason: 'missing',
+    })
     await waitForRecovery()
     expect(root.querySelector('.alert')!.textContent).toContain('cannot reload')
-    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    expect(root.querySelector('[data-action="refresh"]')).toBeNull()
+    const link = root.querySelector<HTMLAnchorElement>('.card-curve .chart-empty .strategy-link')!
+    expect(link.textContent).toContain('Open in browser')
+    expect(root.textContent).not.toContain('Chart data unavailable.')
+    expect(link.href).toBe(`${runtimeWebBaseUrl}/qube/strategies/${saved.summary.strategyId}`)
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    link.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(link.target).toBe('_blank')
+    expect(actions.openLink).not.toHaveBeenCalled()
     expect(actions.query).not.toHaveBeenCalled()
     app.unmount()
     app = createApp({ render: () => h(App) })
@@ -470,6 +539,23 @@ describe('historical card recovery', () => {
     events.replay({ reason: 'missing' })
     await waitForRecovery()
     expect(root.querySelector('.alert')!.textContent).toContain('Cannot identify')
+    expect(root.querySelector('.chart-empty a')).toBeNull()
+    expect(actions.query).not.toHaveBeenCalled()
+  })
+  it('opens the configured details URL when the host supports links but cannot retry', async () => {
+    events.context({ displayMode: 'inline' }, { openLinks: {} })
+    const strategyUrl = 'https://web.example.test/qube/strategies/' + saved.summary.strategyId
+    events.replay({
+      identity: { type: 'qube', runId: saved.runId },
+      summary: { ...saved.summary, strategyUrl },
+      reason: 'missing',
+    })
+    await waitForRecovery()
+    const link = root.querySelector<HTMLAnchorElement>('.chart-empty .strategy-link')!
+    expect(link.href).toBe(strategyUrl)
+    expect(root.querySelector('.card-footer .strategy-link')).toBeNull()
+    click('.chart-empty .strategy-link')
+    expect(actions.openLink).toHaveBeenCalledExactlyOnceWith(strategyUrl)
     expect(actions.query).not.toHaveBeenCalled()
   })
   it('stops on identity conflicts and recovers buffered result-before-input for the correct run', async () => {
@@ -538,6 +624,7 @@ describe('historical card recovery', () => {
     pending[0]!.resolve(wrong)
     await settle()
     expect(root.querySelector('.alert')!.textContent).toContain('identity mismatch')
-    expect(root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.disabled).toBe(true)
+    expect(root.querySelector('[data-action="refresh"]')).toBeNull()
+    expect(root.querySelector<HTMLAnchorElement>('.chart-empty a')?.href).toBe(saved.strategyUrl)
   })
 })

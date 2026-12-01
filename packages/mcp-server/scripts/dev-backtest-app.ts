@@ -6,12 +6,15 @@ import { fileURLToPath } from 'node:url'
 import { build, serve } from 'bun'
 import { createServer } from 'vite'
 
+import { injectBacktestWebBaseUrl } from '../src/utils/backtest-html'
+import { parseWebBaseUrl } from '../src/utils/config'
 import { backtestViteConfig } from './backtest-vite'
 
 import { output } from './build-backtest-app'
 
 const ui = new URL('../src/ui/qube/backtest/', import.meta.url)
 const compile = promisify(execFile)
+const webBaseUrl = parseWebBaseUrl(process.env.TQX_WEB_BASE_URL, false)
 let html = '',
   workbench = ''
 const listeners = new Set<ReadableStreamDefaultController<Uint8Array>>()
@@ -31,13 +34,21 @@ async function rebuild() {
       env: { ...process.env, NODE_ENV: 'production' },
     },
   )
-  html = await readFile(output, 'utf8')
+  html = injectBacktestWebBaseUrl(await readFile(output, 'utf8'), webBaseUrl)
   workbench = await result.outputs[0]!.text()
 }
 process.env.NODE_ENV = 'development'
 await rebuild()
+const viteConfig = backtestViteConfig()
 const vite = await createServer({
-  ...backtestViteConfig(),
+  ...viteConfig,
+  plugins: [
+    ...(viteConfig.plugins ?? []),
+    {
+      name: 'tqx-backtest-runtime-config',
+      transformIndexHtml: (template) => injectBacktestWebBaseUrl(template, webBaseUrl),
+    },
+  ],
   server: {
     host: '127.0.0.1',
     port: 0,

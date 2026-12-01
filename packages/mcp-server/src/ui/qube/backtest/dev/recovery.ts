@@ -42,7 +42,7 @@ export const recoveryCases = {
   ],
   limited: [
     'Host without tool access',
-    'Show only validated saved metrics and explain the host limitation.',
+    'Show saved metrics and offer Open in browser when the report cannot be reloaded.',
   ],
   unidentified: [
     'Missing run identity',

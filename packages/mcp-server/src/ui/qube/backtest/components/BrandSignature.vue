@@ -15,6 +15,5 @@
         /></svg
       ><span class="brand-divider" aria-hidden="true"></span><span>Painted by TQX</span>
     </div>
-    <slot />
   </footer>
 </template>

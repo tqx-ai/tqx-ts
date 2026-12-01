@@ -65,7 +65,9 @@ export function useReport() {
       ...data,
       strategyUrl:
         data.strategyUrl ??
-        (report.value?.runId === data.runId ? report.value.strategyUrl : undefined),
+        data.summary.strategyUrl ??
+        (report.value?.runId === data.runId ? report.value.strategyUrl : undefined) ??
+        (snapshot.value?.runId === data.runId ? snapshot.value.strategyUrl : undefined),
     }
     // Compare the bounded validated payload, not just fetchedAt: equal timestamps
     // can still carry a repaired chart or changed metrics.
@@ -99,6 +101,10 @@ export function useReport() {
       return
     }
     if (report.value) return
+    if (data.preview) {
+      accept(data.preview)
+      return
+    }
     if (data.identity) identity.value = data.identity
     snapshot.value = data.summary ?? snapshot.value
     if (automaticStopped || (identity.value && attempted.has(identityKey(identity.value)))) return
@@ -126,8 +132,9 @@ export function useReport() {
           'Cannot identify this backtest. Reopen the original report from the conversation.'
       } else if (connected.value && !canQuery.value) {
         autoPending.value = false
-        alert.value =
-          'This host cannot reload report data. The saved summary is shown when available. Reopen in a host with server tool access.'
+        alert.value = summary.value
+          ? 'This host cannot reload report data. Showing the saved summary.'
+          : 'This host cannot reload report data. Reopen in a host with server tool access.'
       } else if (canQuery.value && !attempted.has(identityKey(identity.value))) {
         attempted.add(identityKey(identity.value))
         void refresh()
