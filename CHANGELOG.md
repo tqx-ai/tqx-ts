@@ -4,6 +4,19 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.9.0-beta.5 - 2026-12-01
+
+### Changed
+
+- Include up to 64 strategy curve samples in the Qube Backtest App's JSON summary when available.
+  Historical cards can render these samples directly from the saved summary.
+
+### Fixed
+
+- Offer **Open in browser** when the host cannot reload a historical backtest chart. Strategy
+  links use the web origin configured on the MCP server.
+- Display an empty chart state when the response has no equity values.
+
 ## 0.9.0-beta.4 - 2026-11-30
 
 ### Added
