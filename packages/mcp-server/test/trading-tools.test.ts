@@ -11,6 +11,7 @@ const mcpToken = await oauth.sign({ scope: 'trade:read order:write', agent_id: '
 const readToken = await oauth.sign({ scope: 'trade:read', agent_id: 'agent-1' })
 const writeToken = await oauth.sign({ scope: 'order:write', agent_id: 'agent-1' })
 const rankingToken = await oauth.sign({ scope: 'ranking:read' })
+const rankingWriteToken = await oauth.sign({ scope: 'order:write ranking:read' })
 const researchToken = await oauth.sign({ scope: 'research:read' })
 
 function setup() {
@@ -123,7 +124,7 @@ const place = {
 }
 
 describe('trading MCP tools over authenticated HTTP', () => {
-  it('lists six compact business tools with object roots, scoped writes and annotations', async () => {
+  it('lists seven compact business tools with object roots, scoped writes and annotations', async () => {
     const s = setup()
     const response = await s.rpc('tools/list', {}, '')
     expect(response.status).toBe(200)
@@ -131,6 +132,7 @@ describe('trading MCP tools over authenticated HTTP', () => {
     expect(body.error).toBeUndefined()
     const tools = body.result.tools
     expect(tools.map((x: { name: string }) => x.name)).toEqual([
+      'tqx_trading_access',
       'tqx_trading_snapshot',
       'tqx_trading_activity',
       'tqx_trading_lookup',
@@ -146,27 +148,33 @@ describe('trading MCP tools over authenticated HTTP', () => {
       expect(tool['_meta'].securitySchemes).toEqual([
         {
           type: 'oauth2',
-          scopes:
-            tool.name === 'tqx_submit_bug_report' || tool.name === 'tqx_trading_lookup'
-              ? []
-              : [tool.name === 'tqx_trading_order' ? 'order:write' : 'trade:read'],
+          scopes: ['tqx_submit_bug_report', 'tqx_trading_lookup', 'tqx_trading_access'].includes(
+            tool.name,
+          )
+            ? []
+            : [tool.name === 'tqx_trading_order' ? 'order:write' : 'trade:read'],
         },
       ])
     }
     expect(
       new Set(tools.map((tool: { icons: { src: string }[] }) => tool.icons[0]?.src)).size,
     ).toBe(6)
-    expect(tools[3].annotations).toMatchObject({
+    expect(tools[0].annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    })
+    expect(tools[4].annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: false,
     })
-    expect(tools[4].annotations).toMatchObject({
+    expect(tools[5].annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
     })
-    expect(tools[5].annotations).toMatchObject({
+    expect(tools[6].annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
@@ -174,6 +182,53 @@ describe('trading MCP tools over authenticated HTTP', () => {
     expect(JSON.stringify(tools).length).toBeLessThan(20_000)
     expect(s.exchange).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [mcpToken, ['trade:read', 'order:write'], ['trade:read'], 'single', ['agent-1']],
+    [rankingToken, ['ranking:read'], ['ranking:read'], 'all', ['agent-1', 'agent-2']],
+    [rankingWriteToken, ['order:write', 'ranking:read'], ['ranking:read'], 'all', []],
+    [writeToken, ['order:write'], ['order:write'], 'single', null],
+    [researchToken, [], [], 'none', []],
+  ] as const)(
+    'discovers account access using the current trading scopes',
+    async (token, scopes, exchangeScopes, mode, ids) => {
+      const s = setup()
+      const access = {
+        account_scope: mode,
+        scopes,
+        account_count: ids?.length ?? null,
+        agent_ids: ids,
+      }
+      const reply = () =>
+        s.reply(envelope({ valid: true, trading_access: { ...access, scopes: exchangeScopes } }))
+      reply()
+
+      const { response, body } = await s.call('tqx_trading_access', {}, token)
+
+      expect(response.status).toBe(200)
+      expect(body.result.isError).not.toBe(true)
+      expect(body.result.structuredContent).toMatchObject({ kind: 'trading.access', data: access })
+      expect(s.exchange).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ scopes: exchangeScopes }),
+      )
+      expect(s.fetch).toHaveBeenCalledTimes(1)
+      const [url, init] = s.fetch.mock.calls[0]!
+      expect(String(url)).toBe(
+        'https://trade.example.test/openapi/v1/auth/verify?activate_agent=false',
+      )
+      expect(init?.method).toBe('GET')
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer exchanged-api-token')
+
+      reply()
+      const repeated = await s.call('tqx_trading_access', {}, token)
+      expect(repeated.body.result.structuredContent).toMatchObject({
+        kind: 'trading.access',
+        data: access,
+      })
+      expect(s.exchange).toHaveBeenCalledTimes(token === writeToken ? 2 : 1)
+      expect(s.fetch).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it.each(['2025-11-25', '2026-07-28'])(
     'returns an inline OAuth challenge when execution authorization is revoked using %s',
@@ -296,7 +351,7 @@ describe('trading MCP tools over authenticated HTTP', () => {
 
   it('reads account and positions concurrently with one exchange and no MCP token passthrough', async () => {
     const s = setup()
-    const { response, body } = await s.call('tqx_trading_snapshot', {})
+    const { response, body } = await s.call('tqx_trading_snapshot', { agentId: 'agent-2' })
     expect(response.status).toBe(200)
     expect(body.result.isError).not.toBe(true)
     expect(body.result.structuredContent).toMatchObject({
@@ -305,7 +360,8 @@ describe('trading MCP tools over authenticated HTTP', () => {
     })
     expect(s.exchange).toHaveBeenCalledTimes(1)
     expect(s.fetch).toHaveBeenCalledTimes(2)
-    for (const [, init] of s.fetch.mock.calls) {
+    for (const [url, init] of s.fetch.mock.calls) {
+      expect(new URL(String(url)).searchParams.get('agent_id')).toBe('agent-2')
       const headers = new Headers(init?.headers)
       expect(headers.get('Authorization')).toBe('Bearer exchanged-api-token')
       expect(headers.has('X-API-Key')).toBe(false)

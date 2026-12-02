@@ -1,17 +1,23 @@
 import * as v from 'valibot'
 
-import { TqxApiError, TqxConfigurationError, TqxNetworkError, TqxProtocolError } from './errors'
+import {
+  TqxApiError,
+  TqxConfigurationError,
+  TqxNetworkError,
+  TqxProtocolError,
+  TqxValidationError,
+} from './errors'
 import {
   ApiEnvelopeSchema,
   ApiKeyVerificationDataSchema,
   HealthDataSchema,
-  type ApiKeyVerificationData,
+  type ApiKeyVerificationResult,
   type HealthData,
 } from './schemas'
 import APIs from './config/APIs'
 import { ResearchApiClient, type ResearchApi } from './research/api'
 import { TradingApiClient, type TradingApi } from './trading/trading-api'
-import { UserApiClient, type UserApi } from './user/user-api'
+import { UserApiClient, type UserApi, type VerifyApiKeyOptions } from './user/user-api'
 import { BugsApiClient, type BugsApi } from './bug-report/bug-report-api'
 
 export type { TradingApi } from './trading/trading-api'
@@ -28,7 +34,7 @@ export interface TqxClientOptions {
 }
 
 export interface AuthApi {
-  verify(): Promise<ApiKeyVerificationData>
+  verify(options?: VerifyApiKeyOptions): Promise<ApiKeyVerificationResult>
 }
 
 interface RequestOptions<TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>> {
@@ -39,12 +45,17 @@ interface RequestOptions<TSchema extends v.BaseSchema<unknown, unknown, v.BaseIs
   body?: unknown
   headers?: Record<string, string>
   authenticated?: boolean
-  responseType?: 'openapi' | 'gateway'
+  responseType?: 'openapi' | 'openapi-envelope' | 'gateway'
 }
 
 const MAX_REQUEST_ATTEMPTS = 3
 const INITIAL_RETRY_DELAY_MS = 100
 const RETRYABLE_HTTP_STATUS_CODES = new Set([502, 503, 504])
+const VerifyApiKeyOptionsSchema = v.optional(v.object({ activateAgent: v.optional(v.boolean()) }))
+const ApiKeyVerificationEnvelopeSchema = v.pipe(
+  v.object({ message: v.string(), data: ApiKeyVerificationDataSchema }),
+  v.transform(({ data, message }) => ({ ...data, message })),
+)
 
 export class TqxClient {
   readonly auth: AuthApi
@@ -91,11 +102,17 @@ export class TqxClient {
     this.user = new UserApiClient({
       request: (path, options) =>
         this.#request(path, { ...options, baseUrl: this.#baseUrl, responseType: 'gateway' }),
-      verify: () =>
-        this.#request(APIs.AUTH_VERIFY, {
+      verify: async (options) => {
+        const input = v.safeParse(VerifyApiKeyOptionsSchema, options)
+        if (!input.success) throw new TqxValidationError('Invalid SDK input', input.issues)
+        const activateAgent = input.output?.activateAgent
+        return this.#request(APIs.AUTH_VERIFY, {
           baseUrl: this.#tradingBaseUrl,
-          schema: ApiKeyVerificationDataSchema,
-        }),
+          responseType: 'openapi-envelope',
+          query: { activate_agent: activateAgent?.toString() },
+          schema: ApiKeyVerificationEnvelopeSchema,
+        })
+      },
       getStatus: () =>
         this.#request(APIs.HEALTH, {
           baseUrl: this.#tradingBaseUrl,
@@ -106,7 +123,7 @@ export class TqxClient {
     this.bugs = new BugsApiClient((path, options) =>
       this.#request(path, { ...options, baseUrl: this.#tradingBaseUrl }),
     )
-    this.auth = { verify: () => this.user.verify() }
+    this.auth = { verify: (options) => this.user.verify(options) }
   }
 
   health(): Promise<HealthData> {
@@ -304,10 +321,13 @@ async function decodeResponse<TSchema extends v.BaseSchema<unknown, unknown, v.B
     throw protocolError(response, 'The TQX API returned a non-JSON response', url)
   }
 
-  const data =
-    options.responseType === 'gateway'
-      ? decodeGatewayResponse(raw, response)
-      : decodeOpenApiResponse(raw, response)
+  let data: unknown
+  if (options.responseType === 'gateway') {
+    data = decodeGatewayResponse(raw, response)
+  } else {
+    const envelope = decodeOpenApiResponse(raw, response)
+    data = options.responseType === 'openapi-envelope' ? envelope : envelope.data
+  }
 
   const dataResult = v.safeParse(options.schema, data)
   if (!dataResult.success) {
@@ -335,7 +355,7 @@ async function discardResponseBody(response: Response): Promise<void> {
   }
 }
 
-function decodeOpenApiResponse(raw: unknown, response: Response): unknown {
+function decodeOpenApiResponse(raw: unknown, response: Response) {
   const envelopeResult = v.safeParse(ApiEnvelopeSchema, raw)
   if (!envelopeResult.success) {
     throw new TqxProtocolError(
@@ -356,7 +376,7 @@ function decodeOpenApiResponse(raw: unknown, response: Response): unknown {
       envelope.data,
     )
   }
-  return envelope.data
+  return envelope
 }
 
 function decodeGatewayResponse(raw: unknown, response: Response): unknown {

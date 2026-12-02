@@ -46,6 +46,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check documentation synchronization
+        run: bun run docs:check
+
+      - name: Check Skill sizes
+        run: bun run skills:size:check
+
       - name: Check formatting
         run: bun run format:check
 

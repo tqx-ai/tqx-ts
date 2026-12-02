@@ -440,7 +440,7 @@ agent 入口的设计声明：
 ```json
 {
   "name": "tqx_open_backtest_view",
-  "description": "Show an interactive backtest report. Currently only TQX Qube is supported: always pass type=qube. After a user-requested Qube backtest reaches status=succeeded, call this tool automatically to present its results unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, that ID, or a separate request to show results. Also use this tool to reopen a specific existing Qube run. Read-only; does not start a backtest. Hosts without MCP Apps receive a text summary.",
+  "description": "Show an interactive backtest report. Currently only TQX Qube is supported: always pass type=qube. After a user-requested Qube backtest reaches status=succeeded, call this tool automatically to present its results unless the user requested text only. Use the submission response id as runId; do not ask the user for the type, that ID, or a separate request to show results. Also use this tool to reopen a specific existing Qube run. Read-only; does not start a backtest. The model always receives a JSON summary, including when MCP Apps hosts display a report card from separate tool-result metadata. Receiving JSON does not establish a display failure. Chart readiness describes data availability, not UI rendering. After success, summarize results without asking for display confirmation or repeating the call merely because the UI is not observable. Reopen on user request, or handle explicit loading errors against the same run; never resubmit to repair display.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -546,7 +546,7 @@ HTML、CSS、脚本和字标构建为自包含产物，不引用 CDN、远端字
 
 首屏按同一用户授权并行读取 run 与默认 chart。身份读取失败则不展示该 run 的任何结果；身份可读而 chart 失败时，返回可用摘要和 section 错误。账户摘要和表格在用户打开对应区域后再读，避免首屏串联过多请求。
 
-打开报告时，content 同时提供小型 structuredContent 的 JSON 序列化文本，遵循核心协议的向后兼容建议。后续 `tqx_research_call` 保留公共 `structuredContent` 与对应 JSON 文本；UI adapter 读取 structuredContent，再投影为内部报告数据，不更改服务端返回。后续查询没有专用 `_meta` 数据通道，不承诺对模型隐藏查询数据；宿主决定这些交互结果如何进入上下文。
+打开报告时，content 的第一个文本块提供小型 structuredContent 的 JSON 序列化文本，遵循核心协议的向后兼容建议；第二个文本块解释模型摘要与宿主卡片可以同时存在，以及成功后的汇报和重试边界。所有宿主返回同一摘要；模型收到 JSON、看不到曲线数组或无法观察 UI，均不能证明渲染失败或宿主不支持 Apps。`sections.chart.state = ready` 只表示曲线数据可用，工具成功不构成宿主渲染回执。成功后简短汇报结果，不例行追问是否看到卡片，不为确认显示重复调用；用户要求重开或存在明确加载错误时才处理同一 run，不能重新提交回测。后续 `tqx_research_call` 保留公共 `structuredContent` 与对应 JSON 文本；UI adapter 读取 structuredContent，再投影为内部报告数据，不更改服务端返回。后续查询没有专用 `_meta` 数据通道，不承诺对模型隐藏查询数据；宿主决定这些交互结果如何进入上下文。
 
 ### 6.5 生命周期与宿主协商
 
@@ -891,15 +891,15 @@ fixture 只包含经过审查的合成或脱敏数据，不复制账户信息、
 
 ### 9.6 本次实施验证记录（2026-11-25）
 
-- `env -u NO_COLOR bun run test` 通过：格式、lint、三套类型检查（含 Vue 严格模板）、43 个测试文件 / 884 个测试、生产构建及 Node / Bun smoke。移除外部 `NO_COLOR` 是为了保持已有 logger 测试的颜色条件一致。
+- 工作区全量检查通过：格式、lint、三套类型检查（含 Vue 严格模板）、43 个测试文件 / 884 个测试、生产构建及 Node / Bun smoke。移除外部 `NO_COLOR` 是为了保持已有 logger 测试的颜色条件一致。
 - `bun run pack:check` 通过：插件一致性、SDK / CLI 打包及安装 smoke。
 - 生产报告 HTML 为 505,570 bytes，低于 1 MiB 上限；构建检查未引入服务端、fixture 或调试入口，新增官方 Apps SDK 及其必要 peer dependencies；业务层仍只使用 Valibot。
 - 官方 Apps SDK 适配使用真实 SDK 测试，覆盖消息来源、输入/结果顺序、工具调用、业务身份匹配、超时、尺寸协商、teardown 确认与 pagehide 清理。生产沙箱浏览器复核严格 CSP 下的初始化、收益视图、结果查询/分页和 teardown；并发生产构建时模板 HMR 即时更新且不增加握手，已验证构建子进程隔离。
 - Strategy ID 外链：增加 4 项测试覆盖 SDK 请求、拒绝/能力缺失/断开、UI 点击与动态策略身份；本地生产沙箱验证 `ui/open-link` 打开准确的策略 URL，720 / 320px 下高亮、下划线、箭头与换行正常。
 - 本地模拟器浏览器检查覆盖 320 / 480 / 720 / 960px、KPI 释义、键盘定位末尾真实样本、分页、fullscreen、结果先于输入、缺失值与 teardown。Vue 迁移后复核样本末值、释义、表格、fullscreen、缺失值及各宽度；修复首次加载滑杆被旧 max 夹到 0 的问题，并补充 6 项 UI 生命周期/异步隔离测试。模板 HMR 实测即时更新且不新增 host 握手；脚本 HMR 允许组件重新挂载。结果查询失败时清空旧表格，重试可恢复；本地合成案例不作为真实回测数据验收。
 - 滚动交互修订：移除报告内的全屏切换按钮，全屏由宿主控制；inline 自然撑高，fullscreen 只滚动 iframe 文档。浏览器复核展开交易/参数、320 / 480 / 720px 与受窗口约束的宽版、全屏进入/退出，均无卡片或表格内部滚动区及横向溢出。补充 2 项回归测试，覆盖宿主模式切换下的分页/旧结果隔离，以及无内容 resize 时回到 inline 的高度重新上报。
-- 标准宿主适配复核：`env -u NO_COLOR bun run test` 通过，44 个测试文件 / 897 项测试，生产 HTML 为 506,575 bytes。定向测试覆盖独立方向的固定/最大/无限制尺寸、重复通知抑制、标准宿主信息读取、文字能力缺失、同页结果先于参数及旧请求隔离。本地生产沙箱浏览器验证最大高度 800px、固定高度 640px、fullscreen 及恢复自然高度；只有文档滚动，同页切换无新增握手，能力受限时隐藏分析按钮。未执行真实 Antigravity 客户端联调。
-- 工具收敛验证：`env -u NO_COLOR bun run test` 通过，46 个测试文件 / 941 项测试，生产 HTML 为 516,048 bytes。打开工具改为 `tqx_open_backtest_view`，移除独立查询工具；UI 通过集中 adapter 复用三个现有 Research 只读 action，公共输入/输出及逐 action 鉴权保持原样。新增测试覆盖 action 映射、冻结 metadata、身份核对、分页响应、数值字符串、图表顺序/点数/预算、全部 fixture 场景与未录制数据拒绝。本地生产沙箱验证刷新、区间查询、分页、搜索按钮及 Enter；修复沙箱中原生表单提交被拦截导致按钮无响应的问题。
+- 标准宿主适配复核：工作区全量检查通过，44 个测试文件 / 897 项测试，生产 HTML 为 506,575 bytes。定向测试覆盖独立方向的固定/最大/无限制尺寸、重复通知抑制、标准宿主信息读取、文字能力缺失、同页结果先于参数及旧请求隔离。本地生产沙箱浏览器验证最大高度 800px、固定高度 640px、fullscreen 及恢复自然高度；只有文档滚动，同页切换无新增握手，能力受限时隐藏分析按钮。未执行真实 Antigravity 客户端联调。
+- 工具收敛验证：工作区全量检查通过，46 个测试文件 / 941 项测试，生产 HTML 为 516,048 bytes。打开工具改为 `tqx_open_backtest_view`，移除独立查询工具；UI 通过集中 adapter 复用三个现有 Research 只读 action，公共输入/输出及逐 action 鉴权保持原样。新增测试覆盖 action 映射、冻结 metadata、身份核对、分页响应、数值字符串、图表顺序/点数/预算、全部 fixture 场景与未录制数据拒绝。本地生产沙箱验证刷新、区间查询、分页、搜索按钮及 Enter；修复沙箱中原生表单提交被拦截导致按钮无响应的问题。
 - 未执行真实授权 run 的逐字段验收、ChatGPT / Claude 会话和发布审核，也未提交新回测或部署服务。Dockerfile 已接入 UI 构建，但本机 Docker 引擎未运行，未验证镜像构建。US 夏令时边界和完整 query 录制回放仍需专项验证 / 后续实施。
 
 ## 10. 官方依据

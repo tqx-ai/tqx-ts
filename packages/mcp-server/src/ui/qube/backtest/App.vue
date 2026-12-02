@@ -1,164 +1,139 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import MetricsPanel from './components/MetricsPanel.vue'
-import EquityChart from './components/EquityChart.vue'
-import ResultsTable from './components/ResultsTable.vue'
-import FrozenParameters from './components/FrozenParameters.vue'
+import BacktestCurve from './components/BacktestCurve.vue'
 import BrandSignature from './components/BrandSignature.vue'
-import LoadingIndicator from '../../components/LoadingIndicator.vue'
-import { formatValue, numeric } from './format'
+import { buildBacktestStrategyUrl } from './strategy-url'
+import { useButtonSound } from './use-button-sound'
 import { useReport } from './use-report'
 
 const {
   identity,
   report,
-  host,
+  summary,
   capabilities,
   alert,
-  canQuery,
   connected,
-  refreshing,
   fullscreen,
-  refresh,
   analyze,
   openLink,
+  showRecovery,
+  canRetry,
+  autoPending,
+  refreshing,
+  refresh,
 } = useReport()
-const selection = shallowRef<Record<string, unknown>>({}),
-  resultsOpen = shallowRef(false)
-const statuses = {
-  succeeded: 'Completed',
-  running: 'Running',
-  queued: 'Queued',
-  preparing: 'Preparing',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-}
-const summary = computed(() => report.value?.summary)
-const additional = computed(() => {
-  const s = summary.value
-  return s
-    ? [
-        [
-          s.status === 'succeeded' ? 'Final equity' : 'Current equity',
-          formatValue(s.metrics.equity.value, s.currency),
-        ],
-        [
-          'Trades',
-          s.metrics.tradeCount.value === null ? '—' : numeric(s.metrics.tradeCount.value, 0),
-        ],
-        ['Sortino', s.metrics.sortino.value === null ? '—' : numeric(s.metrics.sortino.value)],
-        ['Calmar', s.metrics.calmar.value === null ? '—' : numeric(s.metrics.calmar.value)],
-      ]
-    : []
+const playButtonSound = useButtonSound()
+const selection = shallowRef<Record<string, unknown>>({})
+const canOpenLink = computed(() => connected.value && !!capabilities.value.openLinks)
+const detailsUrl = computed(() => report.value?.strategyUrl ?? summary.value?.strategyUrl)
+const recoveryUrl = computed(() => {
+  if (!showRecovery.value || canRetry.value || refreshing.value || autoPending.value) return
+  return detailsUrl.value ?? (summary.value && buildBacktestStrategyUrl(summary.value.strategyId))
 })
 watch(
   () => identity.value?.runId,
   () => {
     selection.value = {}
-    resultsOpen.value = false
   },
 )
-function trade(day: string) {
-  resultsOpen.value = true
-  alert.value = `${day}: trade-day counts are summaries. The table is paginated across the backtest; it is not filtered to this date.`
+function details(event: MouseEvent) {
+  if (!canOpenLink.value) return
+  event.preventDefault()
+  void openLink((event.currentTarget as HTMLAnchorElement).href)
+}
+function analyzeSelection() {
+  void playButtonSound()
+  void analyze(selection.value)
 }
 </script>
 
 <template>
   <main id="backtest-app" class="preview" :data-mode="fullscreen ? 'fullscreen' : 'inline'">
-    <div class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span>BACKTEST REPORT</div>
     <article class="report" aria-labelledby="report-title">
       <div class="report-body">
         <header class="report-heading">
           <h1 id="report-title">{{ summary?.title ?? 'Backtest report' }}</h1>
-          <div class="heading-aside">
-            <div class="run-status" role="status" :data-status="summary?.status">
-              {{ summary ? statuses[summary.status] : 'Loading'
-              }}{{
-                summary && !summary.terminal && summary.progress !== null
-                  ? ` · ${numeric(summary.progress, 0)}%`
-                  : ''
-              }}
-            </div>
-            <div class="date-range">
-              {{ [summary?.period.from, summary?.period.to].filter(Boolean).join(' — ') }}
-            </div>
-          </div>
-        </header>
-        <div v-if="alert" class="alert" role="status">{{ alert }}</div>
-        <MetricsPanel :key="identity?.runId" :summary="summary" />
-        <EquityChart
-          :key="identity?.runId"
-          :report="report"
-          :host="host"
-          :can-query="canQuery"
-          :fullscreen="fullscreen"
-          @selection="selection = $event"
-          @error="alert = $event"
-          @trade="trade"
-        />
-        <div class="secondary-metrics" aria-label="Additional full-period metrics">
-          <div v-for="[label, value] in additional" :key="label" class="secondary-metric">
-            <span>{{ label }}</span
-            ><strong>{{ value }}</strong>
-          </div>
-        </div>
-        <div class="warnings" aria-label="Data limitations">
-          <p v-for="warning in summary?.warnings" :key="warning">{{ warning }}</p>
-        </div>
-        <ResultsTable
-          :key="identity?.runId"
-          v-model:open="resultsOpen"
-          :report="report"
-          :host="host"
-          :can-query="canQuery"
-          :fullscreen="fullscreen"
-        />
-        <FrozenParameters
-          :key="identity?.runId"
-          :summary="summary"
-          :can-open-link="connected && !!capabilities.openLinks"
-          @open-link="openLink"
-        />
-        <div class="report-actions">
-          <div class="refresh-action">
-            <button
-              type="button"
-              data-action="refresh"
-              class="text-button"
-              :disabled="!canQuery || !identity || refreshing"
-              :aria-busy="refreshing"
-              @click="refresh"
-            >
-              Refresh
-            </button>
-            <LoadingIndicator v-if="refreshing" label="Refreshing report" />
-          </div>
           <button
-            v-if="connected && capabilities.message?.text"
+            v-if="showRecovery && (canRetry || autoPending)"
+            type="button"
+            data-action="refresh"
+            class="secondary analyze-button"
+            :disabled="!canRetry || refreshing || autoPending"
+            :aria-busy="refreshing || autoPending"
+            @click="refresh"
+          >
+            Retry
+          </button>
+          <button
+            v-else-if="!showRecovery && connected && capabilities.message?.text"
             type="button"
             data-action="analyze"
-            class="secondary"
+            class="secondary analyze-button"
             :disabled="!report"
-            @click="analyze(selection)"
+            @click="analyzeSelection"
           >
-            Analyze backtest
+            <svg
+              aria-hidden="true"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+            >
+              <path d="M6 1 7.4 4.6 11 6 7.4 7.4 6 11 4.6 7.4 1 6 4.6 4.6Z" />
+            </svg>
+            Analyze
           </button>
+        </header>
+        <div
+          v-if="alert || showRecovery"
+          class="alert"
+          role="status"
+          :aria-busy="refreshing || autoPending"
+        >
+          <span>{{ alert || 'Waiting for the saved backtest report…' }}</span>
         </div>
+        <div v-if="summary && summary.status !== 'succeeded'" class="alert" role="status">
+          {{ summary.status }}{{ summary.progress === null ? '' : ` · ${summary.progress}%` }}
+        </div>
+        <div class="card-content">
+          <BacktestCurve
+            :key="identity?.runId"
+            :report="report"
+            :loading="refreshing || autoPending"
+            @selection="selection = $event"
+          >
+            <template v-if="recoveryUrl" #empty>
+              <a
+                class="strategy-link secondary"
+                :href="recoveryUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click="details"
+                >Open in browser <span aria-hidden="true">↗</span></a
+              >
+            </template>
+          </BacktestCurve>
+          <MetricsPanel :key="identity?.runId" :summary="summary" @toggle-help="playButtonSound" />
+        </div>
+        <footer class="card-footer">
+          <div class="strategy-id">
+            <span>Strategy ID</span><code>{{ summary?.strategyId ?? '—' }}</code>
+          </div>
+          <a
+            v-if="report && detailsUrl && !recoveryUrl"
+            class="strategy-link"
+            :href="detailsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            @click="details"
+            >View details <span aria-hidden="true">↗</span></a
+          >
+        </footer>
       </div>
     </article>
     <BrandSignature />
   </main>
 </template>
-
-<style scoped>
-.report-actions {
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.refresh-action {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-</style>

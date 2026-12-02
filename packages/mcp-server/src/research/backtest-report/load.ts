@@ -1,5 +1,6 @@
 import type { AuthInfo } from '@modelcontextprotocol/server'
 
+import { buildStrategyUrl } from '../../utils/strategy-url'
 import { ResearchError, researchError } from '../errors'
 import type { ResearchGateway } from '../gateway'
 import { readBacktest, readBacktestChart } from '../backtests'
@@ -8,6 +9,7 @@ import { projectChart, projectRun, report } from './project'
 import type { Identity, Report } from './contract'
 
 export interface ReportContext {
+  webBaseUrl?: string
   auth?: AuthInfo
   gateway: ResearchGateway
   now?: () => number
@@ -34,7 +36,12 @@ export async function loadReport(context: ReportContext, input: Identity): Promi
     new Date((context.now ?? Date.now)()).toISOString(),
     run.value,
   )
-  return curve.status === 'fulfilled'
-    ? report(summary, curve.value)
-    : report(summary, null, researchError(curve.reason))
+  const strategyUrl = buildStrategyUrl(summary.strategyId, context.webBaseUrl)
+  summary.strategyUrl = strategyUrl
+  return {
+    ...(curve.status === 'fulfilled'
+      ? report(summary, curve.value)
+      : report(summary, null, researchError(curve.reason))),
+    strategyUrl,
+  }
 }

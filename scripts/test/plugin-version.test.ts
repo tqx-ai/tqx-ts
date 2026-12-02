@@ -39,7 +39,7 @@ it('synchronizes bundle headers and marketplace MCP configuration on version bum
     expect(manifest.version).toBe('1.2.3-beta.1')
     expect(server).toMatchObject({
       type: 'streamable-http',
-      url: 'https://www.tqx.ai/mcp?tqx_distribution=agent-plugin',
+      url: 'https://tqxtest.uatpandaai.com/mcp?tqx_distribution=agent-plugin',
       headers: {
         'X-TQX-Distribution': 'agent-plugin',
         'X-TQX-Skill-Bundle-Version': '1.2.3-beta.1',

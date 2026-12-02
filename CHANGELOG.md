@@ -4,6 +4,52 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.9.0-beta.5 - 2026-12-01
+
+### Changed
+
+- Include up to 64 strategy curve samples in the Qube Backtest App's JSON summary when available.
+  Historical cards can render these samples directly from the saved summary.
+
+### Fixed
+
+- Offer **Open in browser** when the host cannot reload a historical backtest chart. Strategy
+  links use the web origin configured on the MCP server.
+- Display an empty chart state when the response has no equity values.
+
+## 0.9.0-beta.4 - 2026-11-30
+
+### Added
+
+- Support ChatGPT Work plugin ZIP uploads and include versioned Claude, Antigravity, and ChatGPT
+  plugin ZIPs in GitHub Releases.
+- Add an optional button sound and a new **Analyze** icon to the Qube Backtest App.
+
+### Changed
+
+- Publish standalone CLI binaries and gzip assets with the `tqx-cli-v` prefix. Keep the original
+  `tqx-v` filenames available for existing install guides and older CLIs.
+
+### Fixed
+
+- Recover historical Qube Backtest App cards when the host provides the run identity without the
+  original report data. Preserve saved metrics while loading and offer **Retry** after recoverable
+  failures.
+
+## 0.9.0-beta.3 - 2026-11-27
+
+### Added
+
+- Add a **View details** link to the Backtest App, configured by the MCP server's runtime
+  `TQX_WEB_BASE_URL` frontend origin.
+
+### Changed
+
+- Compact the Qube Backtest App into a horizontal card showing the strategy name, curve,
+  total return, annualized return, Sharpe ratio, maximum drawdown, and strategy ID.
+- Move backtest analysis to the top-right corner and retain the TQX wordmark and
+  **Painted by TQX** signature outside the card at the bottom left.
+
 ## 0.9.0-beta.2 - 2026-11-27
 
 ### Added

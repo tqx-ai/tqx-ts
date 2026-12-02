@@ -38,5 +38,5 @@
 - Test commands through `runCli` with injected `fetch`, credential store, and output buffers.
   Assert the command's JSON/plain behavior, exit code, authentication source, and SDK-observable
   request mapping.
-- Run focused CLI tests while changing commands and `bun run test` before handoff. Build artifacts
+- Run focused CLI tests while changing commands and `bun run check-all` before handoff. Build artifacts
   are verified by the workspace smoke check; never edit `dist` directly.

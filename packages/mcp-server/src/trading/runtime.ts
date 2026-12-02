@@ -14,6 +14,7 @@ export interface TradingRuntimeOptions {
   exchangeTimeoutMs?: number
   gatewayTimeoutMs?: number
   maxConcurrent?: number
+  maxPerUser?: number
   maxPerPrincipal?: number
 }
 
@@ -43,6 +44,7 @@ export function createTradingRuntime(
     now: options.now,
     timeoutMs: options.gatewayTimeoutMs,
     maxConcurrent: options.maxConcurrent,
+    maxPerUser: options.maxPerUser,
     maxPerPrincipal: options.maxPerPrincipal,
     audit: options.audit,
   })

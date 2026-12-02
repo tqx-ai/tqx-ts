@@ -53,8 +53,8 @@ An unauthenticated response only verifies routing and authorization, not a succe
 lifecycle or backtest execution. Authenticated remote coverage must be reported separately from
 local contract tests.
 
-Verification on November 10, 2026: `bun run test` passed all 507 unit tests, formatting, lint,
-type checking, builds, and Node/Bun smoke checks. `bun run pack:check` and
+Workspace verification on November 10, 2026 passed all 507 unit tests, formatting, lint, type
+checking, builds, and Node/Bun smoke checks. `bun run pack:check` and
 `bun run release:preflight` passed. A locally compiled standalone binary passed 79 differential
 cases; six credential-store cases were skipped by the test harness to protect the developer's
 real keychain. The built CLI's read-only test-gateway request returned HTTP 401

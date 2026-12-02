@@ -43,7 +43,14 @@ build variables and are not embedded by tsdown. The package maintains its own
 | `TQX_MCP_ALLOWED_HOSTS`   | Comma-separated hostnames without scheme or port, such as `www.tqx.trade,127.0.0.1,localhost,[::1]`.                                   |
 | `TQX_MCP_ALLOWED_ORIGINS` | Comma-separated exact browser origins, including scheme and port. An explicitly empty value permits native clients only.               |
 
-All four variables must be explicitly set. Invalid or missing configuration stops
+`TQX_WEB_BASE_URL` sets the origin for strategy links and defaults to `https://www.tqx.ai`.
+The MCP server reads it at startup and uses it for strategy URLs in tool responses.
+When serving the Backtest App HTML, the server includes the same origin in a meta tag.
+**Open in browser** uses that origin when the saved response has only a strategy ID.
+UAT and production can deploy the same image tag and set their own value at startup.
+Use an HTTPS origin in production. Local development also accepts HTTP origins.
+
+All four `TQX_MCP_*` variables above must be explicitly set. Invalid or missing configuration stops
 startup; there is no anonymous fallback. Production URLs/origins must use HTTPS.
 HTTP URLs/origins, including LAN addresses and hostnames, are allowed outside
 `NODE_ENV=production`. Host and Origin
@@ -259,12 +266,26 @@ update their tool references and allowlists; the old names are no longer registe
 
 | Tool                    | Request discriminator                             | Scope                                                     |
 | ----------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| `tqx_trading_access`    | empty `request` object                            | authenticated MCP session                                 |
 | `tqx_trading_snapshot`  | `sections`: account, positions (defaults to both) | `trade:read`                                              |
 | `tqx_trading_activity`  | `type`: orders, trades, cash_flows                | `trade:read`                                              |
 | `tqx_trading_lookup`    | `type`: order, signal; exact `id`                 | order: `trade:read`; signal: `order:write`                |
 | `tqx_trading_order`     | `action`: place, modify, cancel                   | `order:write`                                             |
 | `tqx_trading_control`   | `action`: hold                                    | `trade:read`                                              |
 | `tqx_submit_bug_report` | `title`, `description`, optional `idempotencyKey` | authenticated MCP session; no user scope or Agent binding |
+
+Account-specific Trading tools accept `request.agentId`. With **All trading
+accounts** authorization, pass the target AI account's Agent ID on each call. A
+single-account authorization defaults to its bound Agent. An explicit Agent
+must match that binding.
+
+Call `tqx_trading_access` with `{"request": {}}` before selecting an Agent ID. Its `data`
+reports `account_scope`, granted trading scopes, `account_count`, and the
+currently accessible `agent_ids`. A null count and list indicate that the
+account lookup failed. Account state can still limit individual operations.
+The tool reports scopes from the authenticated MCP session and checks account availability on each
+call. It uses a cached Trading token with `trade:read` or `ranking:read` when granted. An
+`order:write`-only grant requires a fresh exchange to preserve its account authorization.
 
 Trading and bug-report tools take a required `request` object. Use `tools/list` for the complete
 current schema. Example `params` for a read:
@@ -328,9 +349,9 @@ always perform a fresh exchange and never populate or reuse the read cache. Sign
 A rejected read token is evicted and refreshed at most once; writes are not
 retried. No Redis, database or disk cache is used.
 
-Gateway calls have a ten-second timeout and a global concurrency limit of 100,
-with at most four active calls per user/agent/client tuple. All limits are per
-process, not distributed quotas. Write audit events go to the injected sink
+Gateway calls have a ten-second timeout. Each process allows up to 100 active
+calls overall, 12 per user and OAuth client across accounts, and 4 per account
+for that user and client. Write audit events go to the injected sink
 (default: structured server console) and omit tokens and free-form rationale.
 They include `signalId` from validated rejection/timeout payloads and both
 `orderId` and `newOrderId` when a modify operation creates a replacement order.
@@ -338,8 +359,8 @@ They include `signalId` from validated rejection/timeout payloads and both
 shuts down; cache expiration uses lazy cleanup, without a background timer.
 
 Embedding hosts may configure `createApp({ trading: ... })` with `maxEntries`
-(default 1000), `maxPending` (100), `maxConcurrent` (100), and `maxPerPrincipal`
-(4). `exchangeTimeoutMs` (5000) controls both the exchange HTTP request and the
+(default 1000), `maxPending` (100), `maxConcurrent` (100), `maxPerUser` (12), and
+`maxPerPrincipal` (4). `exchangeTimeoutMs` (5000) controls both the exchange HTTP request and the
 provider wait, including injected exchanges. `gatewayTimeoutMs` (10000) controls
 only trading HTTP requests; the two timeout budgets are independent.
 
@@ -411,7 +432,8 @@ Report failures retry the same run; failed/cancelled runs remain labelled accord
 
 The tool requires `research:read`. Its standard `_meta.ui.resourceUri` references
 `ui://tqx/qube/backtest/report-v1.html` (`text/html;profile=mcp-app`). Model-visible
-content is a bounded summary; chart data stays in `_meta["tqx.trade/backtest-view"]`.
+content is a bounded summary with up to 64 strategy curve samples when available.
+The full chart stays in `_meta["tqx.trade/backtest-view"]`.
 The App queries through `tqx_research_call`, visible to both model and App. A
 central UI adapter calls only `strategy.backtest.get`, `backtest.chart.get` and
 `backtest.result.get`; no separate query tool is registered. Existing public
@@ -420,15 +442,39 @@ queries use public `structuredContent`, not the opener's private report metadata
 Explore and Trading tools remain model-only. Visibility is a host presentation
 rule, not access control. Text-only hosts receive the opener's bounded summary.
 
-The English dark glass report has sample-snapping equity/return inspection,
-benchmark and trade-day controls, range queries, paginated tables, frozen settings,
-metric explanations and host-controlled fullscreen. Reports follow the host's
-standard `containerDimensions`: fixed axes fill the viewport; flexible axes grow
-with content up to the supplied maximum. Constrained reports use one document
-scrollbar. Narrow result tables become
-labeled records without horizontal scrolling. Missing metrics remain unavailable;
-engine risk metrics are never recomputed from sampled curves. Fonts and code are
-bundled into one HTML file with no external network requirements or credentials.
+Historical cards can recover without the opener's private `_meta` payload. The
+App validates the original tool input or public summary (including compatible JSON
+text). Complete snapshots and summaries with validated curve samples render without
+a recovery query. Otherwise, the App shows any saved metrics and waits 700 ms for
+history and initialization before one automatic read of that run through the
+existing Research actions. Each mounted App attempts automatic
+recovery at most once per run; further attempts require **Retry**. While waiting or
+loading, the existing Loading animation replaces the empty curve message and a
+disabled **Retry** occupies the heading action. A recoverable failure enables
+**Retry**; success restores **Analyze**. Missing identity, conflicting identities,
+and hosts without tool access remain explicit unavailable states. Authorization,
+missing resources and timeouts have distinct messages. Failed recovery retains
+saved metrics; teardown and newer results invalidate late responses.
+
+Iframe lifetime and historical replay remain host-controlled. This repair does not
+require iframe memory or browser storage to survive conversation switching or host
+restart. Recovery requires the host to mount the resource again, provide a valid
+original run identity, and permit tool access with current authorization. A server
+cannot restore a card that the host never remounts or no longer loads. These paths
+are locally simulated; Claude Desktop's exact replay behavior still requires live
+host verification.
+
+The compact horizontal card shows the strategy name, an inspectable return curve
+(equity when initial capital is unavailable), total return, annualized return,
+Sharpe ratio and maximum drawdown. The analysis button sits at the top right;
+strategy ID and **View details** sit in the footer. The TQX wordmark and
+**Painted by TQX** remain below the card at the left. Details open through the host's
+standard `openLink` API, with a normal external link for hosts without that capability.
+The card stacks on narrow screens. Missing metrics remain unavailable and risk
+metrics are never recomputed from sampled curves. Sampled/incomplete curves retain
+a small data-quality note. Fonts and code are bundled into one HTML file with no
+external network requirements or credentials.
+Reports follow standard host `containerDimensions` and safe-area insets.
 Vue 3 owns component state; the existing SVG renderer and official MCP Apps adapter remain
 independent. Vite 8 and vite-plugin-singlefile build the resource.
 
@@ -446,6 +492,17 @@ delivery-order tests, query latency/failure/timeout simulation, host display-mod
 natural/maximum/fixed inline heights, same-view scenario changes, teardown and a
 payload-free protocol trace. In HMR mode, CSS/template edits update without restarting the report; script edits
 may remount components. Production mode rebuilds and reloads the HTML.
+The **Recovery** selector contains 14 independent lifecycle presets: complete
+history, summary without private data, text-only summary, input-only history, slow host initialization,
+slow recovery, incompatible private format, expired authorization, missing run,
+timeout, first failure then successful retry, limited host, missing ID and
+conflicting IDs. `?recovery=loading`, `?recovery=retry`, `?recovery=auth` and
+`?recovery=summary&width=320` are direct previews; the selected preset persists in
+the URL. **Simulate switch / restart** replaces the iframe while preserving the original
+run. **Restore connection** clears simulated failures without remounting, so the card's Retry
+can be exercised. These are synthetic host lifecycle simulations, not a claim
+about Claude Desktop's storage policy.
+
 Only the development iframe permits local module/WebSocket access; production
 CSP remains network-free. Use `?build=hmr` to select development mode.
 `TQX_APP_DEV_PORT` overrides its loopback port. A manually sanitized projected
@@ -573,7 +630,7 @@ Discovery advertises all six TQX scopes, matching the API key permission groups:
 `research:read`, `research:write`, `research:run`, `trade:read`, `order:write`, and
 `ranking:read`. Clients that use the advertised list as their initial scope set
 will request all six; clients can explicitly request a subset. Consent involving
-`trade:read`, `order:write`, or `ranking:read` requires an Agent selection in tqx-web. Existing
+`trade:read`, `order:write`, or `ranking:read` requires selecting a single Agent or **All trading accounts** in tqx-web. Existing
 transactions and tokens retain their scopes; start a new authorization to request
 additional permissions. `tqx_ping` itself has no additional business scope requirement
 beyond a valid MCP token. Business tools are enabled separately through the Research and Trading configurations above.
@@ -631,5 +688,5 @@ Run the workspace checks from the workspace root:
 
 ```bash
 bun run test:unit packages/mcp-server/test
-bun run test
+bun run check-all
 ```

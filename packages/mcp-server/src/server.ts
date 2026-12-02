@@ -8,6 +8,7 @@ import { readClientCapabilities } from './utils/client-capabilities'
 import { readClientDistribution } from './utils/client-distribution'
 import { serverIcons } from './utils/icons'
 import { registerPingTool } from './tools/ping'
+import { registerAccess } from './tools/trading/access'
 import { registerSnapshot } from './tools/trading/snapshot'
 import { registerActivity } from './tools/trading/activity'
 import { registerLookup } from './tools/trading/lookup'
@@ -32,6 +33,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000
 export function createServer(
   context?: McpRequestContext,
   options: {
+    webBaseUrl?: string
     gateway?: TradingGateway
     researchGateway?: ResearchGateway
     researchStrategyCache?: StrategyCompletionCache
@@ -67,11 +69,12 @@ export function createServer(
     }
     registerResearchTools(server, { auth: context?.authInfo, gateway: options.researchGateway })
     registerBacktestApp(server, {
+      webBaseUrl: options.webBaseUrl,
       auth: context?.authInfo,
       gateway: options.researchGateway,
       now: options.now,
     })
-    registerReportResource(server, context?.authInfo)
+    registerReportResource(server, context?.authInfo, options.webBaseUrl)
     registerStrategyResources(server, strategyContext)
     registerFactorResources(server, strategyContext)
     registerResearchResourceList(
@@ -89,6 +92,7 @@ export function createServer(
       gateway: options.gateway,
       now: options.now ?? Date.now,
     }
+    registerAccess(server, tools)
     registerSnapshot(server, tools)
     registerActivity(server, tools)
     registerLookup(server, tools)

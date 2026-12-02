@@ -1,5 +1,6 @@
 const APIs = {
   // Trading API
+  AUTH_VERIFY: '/openapi/v1/auth/verify',
   ACCOUNT: '/openapi/v1/trading/account',
   POSITIONS: '/openapi/v1/trading/positions',
   ORDERS: '/openapi/v1/trading/orders',

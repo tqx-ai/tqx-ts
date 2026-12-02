@@ -92,23 +92,34 @@ jobs:
       - name: Pack npm tarballs with Bun
         shell: bash
         run: |
-          mkdir -p release-artifacts
-          bun pm pack --cwd packages/sdk --destination "$GITHUB_WORKSPACE/release-artifacts" --quiet
+          version="$(node -p "require('./package.json').version")"
+          mkdir -p release-npm-sdk release-artifacts
+          bun pm pack --cwd packages/sdk --destination "$GITHUB_WORKSPACE/release-npm-sdk" --quiet
           bun pm pack --cwd packages/cli --destination "$GITHUB_WORKSPACE/release-artifacts" --quiet
+          mv "release-artifacts/tqx-ai-cli-${version}.tgz" "release-artifacts/tqx-cli-${version}.tgz"
 
-      - name: Stage Claude plugin ZIP
+      - name: Upload SDK tarball for npm publishing
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-npm-sdk
+          path: release-npm-sdk/*.tgz
+          if-no-files-found: error
+
+      - name: Stage plugin ZIPs
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          cp dist/claude-plugin.zip "release-artifacts/tqx-uat-plugin-claude-v${version}.zip"
+          for plugin in claude antigravity chatgpt; do
+            cp "dist/${plugin}-plugin.zip" "release-artifacts/tqx-${plugin}-v${version}.zip"
+          done
 
       - name: Compile Linux standalone binaries
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
           mkdir -p dist-bin
-          bun build --compile --target=bun-linux-x64 --outfile="dist-bin/tqx-v${version}-linux-x64" packages/cli/dist/index.mjs
-          bun build --compile --target=bun-linux-arm64 --outfile="dist-bin/tqx-v${version}-linux-arm64" packages/cli/dist/index.mjs
+          bun build --compile --target=bun-linux-x64 --outfile="dist-bin/tqx-cli-v${version}-linux-x64" packages/cli/dist/index.mjs
+          bun build --compile --target=bun-linux-arm64 --outfile="dist-bin/tqx-cli-v${version}-linux-arm64" packages/cli/dist/index.mjs
 
       - name: Upload package and Linux release artifacts
         uses: actions/upload-artifact@v7.0.1
@@ -156,7 +167,7 @@ jobs:
           version="$(bun -p "require('./package.json').version")"
           mkdir -p dist-bin
           for arch in x64 arm64; do
-            binary="dist-bin/tqx-v${version}-macos-${arch}"
+            binary="dist-bin/tqx-cli-v${version}-macos-${arch}"
             bun build --compile --target="bun-darwin-${arch}" --outfile="$binary" packages/cli/dist/index.mjs
             # Appending the CLI invalidates the Bun runtime's embedded signature. The darwin-x64
             # runtime keeps Bun's Developer ID signature, and macOS then rejects keychain reads
@@ -210,7 +221,7 @@ jobs:
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force dist-bin | Out-Null
-          bun build --compile --target=bun-windows-x64 --windows-icon=packages/cli/assets/tqx.ico --outfile="dist-bin/tqx-v${version}-windows-x64.exe" packages/cli/dist/index.mjs
+          bun build --compile --target=bun-windows-x64 --windows-icon=packages/cli/assets/tqx.ico --outfile="dist-bin/tqx-cli-v${version}-windows-x64.exe" packages/cli/dist/index.mjs
 
       - name: Upload Windows release artifact
         uses: actions/upload-artifact@v7.0.1
@@ -238,8 +249,7 @@ jobs:
       - name: Flatten downloaded release artifacts
         shell: bash
         run: |
-          find release-assets -mindepth 2 -type f \( -name 'tqx-v*' -o -name '*.tgz' -o -name 'tqx-uat-plugin-claude-v*.zip' \) -exec cp {} release-assets/ \;
-          find release-assets -mindepth 2 -type f -name '*.exe' -exec cp {} release-assets/ \;
+          find release-assets -mindepth 2 -type f \( -name 'tqx-cli-v*' -o -name 'tqx-cli-*.tgz' -o -name 'tqx-*-v*.zip' \) -exec cp {} release-assets/ \;
           find release-assets -mindepth 2 -type f -delete
           find release-assets -mindepth 1 -type d -empty -delete
 
@@ -247,15 +257,19 @@ jobs:
         shell: bash
         run: |
           cd release-assets
-          # Raw binaries stay published so older CLIs can still self-update.
-          gzip -9 --keep --no-name tqx-v*
-          ls -l tqx-v*
+          # Published Skills and older CLIs still look up the original asset names.
+          for binary in tqx-cli-v*; do
+            legacy="tqx-${binary#tqx-cli-}"
+            gzip -9 --keep --no-name "$binary"
+            ln "$binary" "$legacy"
+            ln "$binary.gz" "$legacy.gz"
+          done
 
       - name: Generate SHA256 checksums
         shell: bash
         run: |
           cd release-assets
-          sha256sum tqx-v* > SHA256SUMS
+          sha256sum tqx-cli-v* tqx-v* > SHA256SUMS
 
       - name: Upload packaged release assets
         uses: actions/upload-artifact@v7.0.1
@@ -324,7 +338,7 @@ jobs:
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          asset="tqx-v${version}-${{ matrix.asset }}"
+          asset="tqx-cli-v${version}-${{ matrix.asset }}"
           chmod +x "release-assets/$asset"
           bun scripts/verify-release-assets.ts release-assets "$asset"
 
@@ -332,7 +346,7 @@ jobs:
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          bun scripts/standalone-e2e.ts "release-assets/tqx-v${version}-${{ matrix.asset }}"
+          bun scripts/standalone-e2e.ts "release-assets/tqx-cli-v${version}-${{ matrix.asset }}"
 
   # Publishing starts only after every binary passed verification. Order matters:
   # 1. Upload everything to a draft release first, where upload problems surface invisibly.
@@ -365,6 +379,12 @@ jobs:
           name: release-assets
           path: release-assets
 
+      - name: Download SDK tarball for npm publishing
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: release-npm-sdk
+          path: release-npm-sdk
+
       - name: Resolve release metadata
         shell: bash
         run: |
@@ -395,20 +415,25 @@ jobs:
         shell: bash
         run: |
           changelog_url="https://github.com/${GITHUB_REPOSITORY}/blob/${NOTES_REF}/CHANGELOG.md"
-          claude_plugin_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/tqx-uat-plugin-claude-v${VERSION}.zip"
+          downloads_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
 
           cat > release-notes.md <<'EOF'
-          TQX agent plugin, CLI binaries, and npm packages for version **__VERSION__**.
+          TQX plugins and CLI installers for version **__VERSION__**. The SDK is available on npm as `@tqx-ai/sdk`.
+
+          ### ChatGPT and Antigravity plugins
+
+          - ChatGPT Work accepts [tqx-chatgpt-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-chatgpt-v__VERSION__.zip) through the Add plugin dialog.
+          - Antigravity users can download [tqx-antigravity-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-antigravity-v__VERSION__.zip).
 
           ### Claude plugin
 
-          Download [tqx-uat-plugin-claude-v__VERSION__.zip](__CLAUDE_PLUGIN_URL__) from this release.
+          Download [tqx-claude-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-claude-v__VERSION__.zip) from this release.
           It includes TQX skills and the MCP connection configuration.
 
           Upload the ZIP through Claude's plugin upload interface, or extract it and load it in Claude Code:
 
           ```bash
-          unzip tqx-uat-plugin-claude-v__VERSION__.zip -d tqx-claude-plugin
+          unzip tqx-claude-v__VERSION__.zip -d tqx-claude-plugin
           claude --plugin-dir ./tqx-claude-plugin
           ```
 
@@ -419,19 +444,21 @@ jobs:
 
           Choose the asset matching your operating system and CPU architecture:
 
-          - **Windows x64**: `tqx-v__VERSION__-windows-x64.exe`
-          - **macOS Apple Silicon**: `tqx-v__VERSION__-macos-arm64`
-          - **macOS Intel**: `tqx-v__VERSION__-macos-x64`
-          - **Linux x64**: `tqx-v__VERSION__-linux-x64`
-          - **Linux ARM64**: `tqx-v__VERSION__-linux-arm64`
+          - **Windows x64** `tqx-cli-v__VERSION__-windows-x64.exe`
+          - **macOS Apple Silicon** `tqx-cli-v__VERSION__-macos-arm64`
+          - **macOS Intel** `tqx-cli-v__VERSION__-macos-x64`
+          - **Linux x64** `tqx-cli-v__VERSION__-linux-x64`
+          - **Linux ARM64** `tqx-cli-v__VERSION__-linux-arm64`
 
           Each binary also has a gzip-compressed `.gz` asset that is less than half the download size.
           Decompress it, for example with `gunzip`, to get the same binary.
+          The `tqx-v` copies keep existing install guides and older CLIs working.
 
           Standalone binaries include the CLI runtime and do not require Node.js. For installation,
           upgrades, authentication, and architecture details, see the [TQX CLI installation guide](https://github.com/tqx-ai/tqx-ts/blob/__TAG__/INSTALL.md). Installed CLIs can check and upgrade themselves with `tqx self-update`.
 
           `SHA256SUMS` is included below as a release asset for integrity verification.
+          For package managers, use [tqx-cli-__VERSION__.tgz](__DOWNLOADS_URL__/tqx-cli-__VERSION__.tgz) or install `@tqx-ai/cli` from npm.
 
           ### Changelog
 
@@ -443,7 +470,7 @@ jobs:
             -e "s|__TAG__|$NOTES_REF|g" \
             -e "s|__VERSION__|$VERSION|g" \
             -e "s|__CHANGELOG_URL__|$changelog_url|g" \
-            -e "s|__CLAUDE_PLUGIN_URL__|$claude_plugin_url|g" \
+            -e "s|__DOWNLOADS_URL__|$downloads_url|g" \
             release-notes.md
 
           node --input-type=module <<'NODE'
@@ -456,10 +483,10 @@ jobs:
           const section = changelog.slice(start, end === -1 ? undefined : end).trim()
             .replaceAll('(QUBE_NEXT_MIGRATION.md)', `(https://github.com/${process.env.GITHUB_REPOSITORY}/blob/${process.env.NOTES_REF}/QUBE_NEXT_MIGRATION.md)`)
           const notes = readFileSync('release-notes.md', 'utf8')
-          writeFileSync('release-notes.md', notes.replace('### Claude plugin', `${section}\n\n### Claude plugin`))
+          writeFileSync('release-notes.md', notes.replace('### ChatGPT and Antigravity plugins', `${section}\n\n### ChatGPT and Antigravity plugins`))
           NODE
 
-          if grep -Eq '__TAG__|__VERSION__|__CHANGELOG_URL__|__CLAUDE_PLUGIN_URL__|\$\{(tag|version|changelog_url|claude_plugin_url)\}' release-notes.md; then
+          if grep -Eq '__TAG__|__VERSION__|__CHANGELOG_URL__|__DOWNLOADS_URL__|\$\{(tag|version|changelog_url|downloads_url)\}' release-notes.md; then
             echo 'Release notes still contain unresolved placeholders' >&2
             exit 1
           fi
@@ -499,7 +526,7 @@ jobs:
           if npm view "@tqx-ai/sdk@${VERSION}" version > /dev/null 2>&1; then
             echo "@tqx-ai/sdk@${VERSION} is already published"
           else
-            args=("$GITHUB_WORKSPACE/release-assets/tqx-ai-sdk-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
+            args=("$GITHUB_WORKSPACE/release-npm-sdk/tqx-ai-sdk-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
             [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
             npm publish "${args[@]}"
           fi
@@ -510,7 +537,7 @@ jobs:
           if npm view "@tqx-ai/cli@${VERSION}" version > /dev/null 2>&1; then
             echo "@tqx-ai/cli@${VERSION} is already published"
           else
-            args=("$GITHUB_WORKSPACE/release-assets/tqx-ai-cli-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
+            args=("$GITHUB_WORKSPACE/release-assets/tqx-cli-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
             [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
             npm publish "${args[@]}"
           fi

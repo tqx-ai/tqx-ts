@@ -90,7 +90,8 @@
           <option value="hmr">Vue HMR</option>
         </select></label
       >
-      <label>Scenario<select id="scenario"></select></label>
+      <label>Data<select id="scenario"></select></label>
+      <label>Recovery<select id="recovery"></select></label>
       <label
         >Width<select id="width">
           <option>320</option>
@@ -136,8 +137,11 @@
       <label><input id="reuse-view" type="checkbox" />Reuse view on scenario change</label>
       <label><input id="text-host" type="checkbox" />Limited host</label>
       <button id="restart">Restart App</button><button id="teardown">Teardown</button>
+      <button id="remount">Simulate switch / restart</button>
+      <button id="restore-access">Restore connection (then Retry)</button>
       <span id="status" role="status">Starting</span>
     </header>
+    <aside><strong>Expected: </strong><span id="expectation"></span></aside>
     <div class="stage">
       <iframe id="app" title="Production Qube backtest App" sandbox="allow-scripts"></iframe>
     </div>

@@ -3,9 +3,12 @@ import * as v from 'valibot'
 import { id, integer, finite, status, revision, time, date } from '../../utils/research-values'
 
 export const REPORT_META = 'tqx.trade/backtest-view'
+export const SUMMARY_BUDGET = 16_384
+export const CHART_PREVIEW_MAX_POINTS = 64
 const text = (max = 200) => v.pipe(v.string(), v.maxLength(max))
 const nullableNumber = v.nullable(finite)
 const identity = { schemaVersion: v.literal(1), type: v.literal('qube'), runId: id }
+const strategyUrl = v.optional(v.pipe(v.string(), v.url(), v.regex(/^https?:\/\//)))
 export const viewInput = v.strictObject({ type: v.literal('qube'), runId: id })
 const bound = (max: number, min = 1) => v.pipe(integer, v.minValue(min), v.maxValue(max))
 // Internal component/adapter contract, not a separate MCP tool input.
@@ -62,13 +65,19 @@ const metrics = v.object({
   equity: metric,
 })
 const section = v.object({
-  state: v.picklist(['ready', 'empty', 'error']),
+  state: v.pipe(
+    v.picklist(['ready', 'empty', 'error']),
+    v.description(
+      'Chart data availability: ready means curve points are available, empty means no points, and error means chart loading failed. This is not the host UI rendering state.',
+    ),
+  ),
   code: v.optional(text(128)),
   message: v.optional(text(300)),
 })
 export const summarySchema = v.object({
   ...identity,
   strategyId: id,
+  strategyUrl,
   title: text(),
   market: v.nullable(v.picklist(['hk', 'us'])),
   currency: v.nullable(v.picklist(['HKD', 'USD'])),
@@ -93,6 +102,30 @@ export const summarySchema = v.object({
 })
 const range = v.object({ from: v.nullable(time), to: v.nullable(time) })
 const point = v.object({ ts: time, equity: nullableNumber, breakBefore: v.optional(v.boolean()) })
+export const chartPreviewSchema = v.object({
+  points: v.pipe(
+    v.array(point),
+    v.minLength(1),
+    v.maxLength(CHART_PREVIEW_MAX_POINTS),
+    v.check(
+      (points) =>
+        points.some(({ equity }) => equity !== null) &&
+        points.every(
+          (sample, index) => !index || Date.parse(sample.ts) >= Date.parse(points[index - 1]!.ts),
+        ),
+      'Expected ordered chart samples with at least one equity value',
+    ),
+  ),
+  sampled: v.boolean(),
+  sourceCount: integer,
+  totalCount: integer,
+  complete: v.optional(v.nullable(v.boolean())),
+  partial: v.optional(v.boolean()),
+})
+export const viewSummarySchema = v.object({
+  ...summarySchema.entries,
+  chartPreview: v.optional(chartPreviewSchema),
+})
 export const chartSchema = v.object({
   range,
   extent: range,
@@ -133,6 +166,7 @@ export const resultSchema = v.object({
 export const reportSchema = v.object({
   ...identity,
   operation: v.literal('overview'),
+  strategyUrl,
   summary: summarySchema,
   chart: v.nullable(chartSchema),
 })
@@ -144,6 +178,7 @@ export const queryResultSchema = v.variant('operation', [
 
 export type Identity = v.InferOutput<typeof viewInput>
 export type Summary = v.InferOutput<typeof summarySchema>
+export type ViewSummary = v.InferOutput<typeof viewSummarySchema>
 export type ChartData = v.InferOutput<typeof chartSchema>
 export type ResultPage = v.InferOutput<typeof resultSchema>
 export type Report = v.InferOutput<typeof reportSchema>

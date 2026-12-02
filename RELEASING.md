@@ -3,7 +3,7 @@
 `@tqx-ai/cli` bundles the `@tqx-ai/sdk` source into its build output and declares the SDK only as a
 dev dependency, so installing the CLI never installs the SDK.
 
-The release being prepared is npm version `0.9.0-beta.2` with planned Git tag `v0.9.0-beta.2`.
+The release being prepared is npm version `0.9.0-beta.5` with planned Git tag `v0.9.0-beta.5`.
 Publish it to the npm `beta` channel and mark the GitHub Release as a prerelease.
 
 Use Bun to pack packages. Bun rewrites `workspace:*` specifiers, including the CLI's SDK dev
@@ -67,9 +67,10 @@ Run the release workflow manually to rehearse a release without publishing anyth
 runs every job and step of a real release except the tag check and publishing the GitHub Release:
 it builds and compresses every standalone binary, verifies each one on its own platform, uploads all
 assets to a temporary draft GitHub Release named `dry-run-<run-id>-<attempt>`, checks the draft,
-deletes it, and runs both npm publishes with `--dry-run`. Drafts are visible only to repository collaborators and do not
-create tags. The binaries, gzip assets, npm tarballs, and `SHA256SUMS` stay available as the
-`release-assets` workflow artifact. Push the branch first; the workflow runs the version of
+deletes it, and runs both npm publishes with `--dry-run`. Drafts are visible only to repository
+collaborators and do not create tags. The `release-assets` workflow artifact contains the binaries,
+gzip assets, plugin ZIPs, CLI tarball, and `SHA256SUMS`. The SDK tarball is available separately as
+the `release-npm-sdk` workflow artifact. Push the branch first so the workflow runs the version of
 `release.yml` on that branch:
 
 ```bash
@@ -110,8 +111,11 @@ git push origin v<version>
 ```
 
 Pushing `v<version>` triggers GitHub Actions. Monitor the workflow to completion before proceeding.
-The workflow also publishes a gzip-compressed `.gz` asset beside each standalone binary, covers both
-in `SHA256SUMS`, and runs `scripts/verify-release-assets.ts` plus the Node.js differential suite
+The GitHub Release includes `tqx-cli-<version>.tgz` and the versioned `tqx-claude`,
+`tqx-antigravity`, and `tqx-chatgpt` ZIPs. Standalone binaries and their gzip copies use the
+`tqx-cli-v` prefix. For published install guides and older CLIs, the workflow also publishes
+both files under their original `tqx-v` names. It covers every binary filename in `SHA256SUMS` and
+runs `scripts/verify-release-assets.ts` plus the Node.js differential suite
 `scripts/standalone-e2e.ts` on each binary's own platform before it creates the GitHub Release.
 Unit tests cover only the TypeScript source, so these checks are what confirm that each compiled
 binary behaves exactly like the npm CLI on Node.js and that the `.gz` assets `tqx self-update`

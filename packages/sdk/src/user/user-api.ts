@@ -1,11 +1,15 @@
 import * as v from 'valibot'
 
 import APIs from '../config/APIs'
-import { type ApiKeyVerificationData, type HealthData } from '../schemas'
+import { type ApiKeyVerificationResult, type HealthData } from '../schemas'
 import { BalanceDataSchema, type BalanceData } from './schemas'
 
+export interface VerifyApiKeyOptions {
+  activateAgent?: boolean
+}
+
 export interface UserApi {
-  verify(): Promise<ApiKeyVerificationData>
+  verify(options?: VerifyApiKeyOptions): Promise<ApiKeyVerificationResult>
   getStatus(): Promise<HealthData>
   getBalance(): Promise<BalanceData>
 }
@@ -27,13 +31,13 @@ export type UserRequest = <TSchema extends v.BaseSchema<unknown, unknown, v.Base
 
 export interface UserApiClientOptions {
   request: UserRequest
-  verify: () => Promise<ApiKeyVerificationData>
+  verify: UserApi['verify']
   getStatus: () => Promise<HealthData>
 }
 
 export class UserApiClient implements UserApi {
   readonly #request: UserRequest
-  readonly #verify: () => Promise<ApiKeyVerificationData>
+  readonly #verify: UserApi['verify']
   readonly #getStatus: () => Promise<HealthData>
 
   constructor(options: UserApiClientOptions) {
@@ -42,8 +46,8 @@ export class UserApiClient implements UserApi {
     this.#getStatus = options.getStatus
   }
 
-  verify(): Promise<ApiKeyVerificationData> {
-    return this.#verify()
+  verify(options?: VerifyApiKeyOptions): Promise<ApiKeyVerificationResult> {
+    return this.#verify(options)
   }
 
   getStatus(): Promise<HealthData> {

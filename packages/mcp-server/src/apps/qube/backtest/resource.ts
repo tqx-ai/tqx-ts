@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
 import { ProtocolError, ProtocolErrorCode, requireScopes } from '@modelcontextprotocol/server'
 import type { AuthInfo, McpServer, Resource } from '@modelcontextprotocol/server'
+import { injectBacktestWebBaseUrl } from '../../../utils/backtest-html'
 
 export const REPORT_URI = 'ui://tqx/qube/backtest/report-v1.html'
 export const REPORT_MIME = RESOURCE_MIME_TYPE
@@ -17,12 +18,14 @@ export const reportResource: Resource = {
   description: 'Interactive read-only report for a Qube strategy backtest.',
 }
 
-export async function readReportHtml() {
+export async function readReportHtml(webBaseUrl?: string) {
+  let html: string
   try {
-    return await readFile(reportPath, 'utf8')
+    html = await readFile(reportPath, 'utf8')
   } catch {
     throw new Error('Backtest App build missing; run bun run --cwd packages/mcp-server build:ui')
   }
+  return injectBacktestWebBaseUrl(html, webBaseUrl)
 }
 
 export function supportsApps(capabilities: unknown): boolean {
@@ -38,7 +41,7 @@ export function supportsApps(capabilities: unknown): boolean {
   )
 }
 
-export function registerReportResource(server: McpServer, auth?: AuthInfo) {
+export function registerReportResource(server: McpServer, auth?: AuthInfo, webBaseUrl?: string) {
   server.registerResource(
     reportResource.name,
     REPORT_URI,
@@ -60,7 +63,7 @@ export function registerReportResource(server: McpServer, auth?: AuthInfo) {
             {
               uri: REPORT_URI,
               mimeType: REPORT_MIME,
-              text: await readReportHtml(),
+              text: await readReportHtml(webBaseUrl),
               _meta: {
                 ui: {
                   prefersBorder: false,

@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import { queryInput, queryResultSchema } from '../../../../research/backtest-report/contract'
 import type { Query, QueryResult, Summary } from '../../../../research/backtest-report/contract'
+import { loadErrorMessage, ReportLoadError, toolLoadError } from './load-error'
 import {
   enforceBudget,
   projectChart,
@@ -25,12 +26,11 @@ export function createResearchQuery(call: ResearchCall, current: () => Summary |
     const identity = { schemaVersion: 1 as const, type: query.type, runId: query.runId }
     async function read(action: Action, args: Record<string, unknown>) {
       const result = await call(action, args)
-      if (result.isError)
-        throw new Error('Report query failed. Retry without starting a new backtest.')
+      if (result.isError) throw toolLoadError(result)
       const data = v.parse(object, result.structuredContent)
       enforceBudget(data, UI_BUDGET)
       if ((action === 'strategy.backtest.get' ? data.id : data.runId) !== query.runId)
-        throw new Error('Report response identity mismatch')
+        throw new ReportLoadError('IDENTITY_MISMATCH')
       return data
     }
     async function chart(args: Record<string, unknown>) {
@@ -50,17 +50,23 @@ export function createResearchQuery(call: ResearchCall, current: () => Summary |
         chart({ runId: query.runId, maxPoints: 600 }),
       ])
       if (state.status === 'rejected') throw state.reason
+      if (
+        curve.status === 'rejected' &&
+        curve.reason instanceof ReportLoadError &&
+        curve.reason.code === 'IDENTITY_MISMATCH'
+      )
+        throw curve.reason
       const metadata =
         previous?.runId === query.runId && previous.type === query.type ? previous : undefined
       if (metadata && state.value.resourceId !== metadata.strategyId)
-        throw new Error('Report response identity mismatch')
+        throw new ReportLoadError('IDENTITY_MISMATCH')
       const summary = projectRun(state.value, new Date().toISOString(), metadata)
       result =
         curve.status === 'fulfilled'
           ? report(summary, curve.value)
           : report(summary, null, {
               code: 'CHART_UNAVAILABLE',
-              message: 'Chart unavailable. Refresh or narrow the range.',
+              message: loadErrorMessage(curve.reason),
             })
     } else if (query.operation === 'chart') {
       result = {
