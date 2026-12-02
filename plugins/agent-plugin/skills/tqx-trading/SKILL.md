@@ -33,6 +33,16 @@ IDs and opaque cursors exactly.
   lookup, and the activity control.
 - `order:write`: place, modify, or cancel orders, and signal lookup.
 - An authenticated session is required for every trading tool.
+- When the authorization or available accounts are unknown, call
+  `tqx_trading_access` with `{"request": {}}`. In the result's `data`, read
+  `account_scope` (`none`, `single`, or `all`), `scopes`, `account_count`, and
+  `agent_ids`. A count of `0` means no accessible accounts. A null count and
+  list mean lookup failed, so report that and use a known ID or retry the lookup.
+- With all-account authorization, pass the intended ID as `request.agentId`
+  to account-specific tools. If multiple IDs are returned and the intended
+  account is unclear, ask the user to choose. A single-account authorization
+  uses its bound Agent by default. Reuse the same ID for order follow-up and
+  pagination.
 - `tqx_submit_bug_report` is outside the Trading permission boundary; use
   `tqx-setup` for that workflow.
 

@@ -20,6 +20,7 @@ export const toolIcons = {
   tqx_research_explore: icon('research-explore'),
   tqx_research_call: icon('research-call'),
   tqx_trading_snapshot: icon('snapshot'),
+  tqx_trading_access: icon('snapshot'),
   tqx_trading_activity: icon('activity'),
   tqx_trading_lookup: icon('lookup'),
   tqx_trading_order: icon('order'),

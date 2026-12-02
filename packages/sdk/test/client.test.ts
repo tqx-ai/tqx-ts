@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { safeParse } from 'valibot'
 
 import {
+  ApiKeyVerificationDataSchema,
   TqxApiError,
   TqxClient,
   TqxConfigurationError,
@@ -226,9 +227,59 @@ describe('TqxClient', () => {
       fetch,
     })
 
-    await expect(client.auth.verify()).resolves.toEqual({ valid: true })
+    await expect(client.auth.verify()).resolves.toEqual({ valid: true, message: 'success' })
     const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers)
     expect(headers.get('X-API-Key')).toBe('sk-test-1234567890123456')
+  })
+
+  it('validates unwrapped verification data with the public schema', () => {
+    expect(safeParse(ApiKeyVerificationDataSchema, { valid: true })).toMatchObject({
+      success: true,
+      output: { valid: true },
+    })
+    expect(
+      safeParse(ApiKeyVerificationDataSchema, { message: 'success', data: { valid: true } })
+        .success,
+    ).toBe(false)
+  })
+
+  it.each([true, false])(
+    'can explicitly set Agent activation to %s when verifying',
+    async (activateAgent) => {
+      const tradingAccess = {
+        account_scope: 'single',
+        scopes: ['trade:read'],
+        account_count: null,
+        agent_ids: null,
+      }
+      const message = 'Trading account binding status is unavailable'
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(
+          response({ valid: true, trading_access: tradingAccess }, {}, { message }),
+        )
+      const client = new TqxClient({ apiKey: 'key', fetch })
+
+      await expect(client.auth.verify({ activateAgent })).resolves.toEqual({
+        valid: true,
+        message,
+        trading_access: tradingAccess,
+      })
+      const [url, init] = fetch.mock.calls[0]!
+      expect(new URL(String(url)).searchParams.get('activate_agent')).toBe(String(activateAgent))
+      expect(init?.method).toBe('GET')
+    },
+  )
+
+  it('rejects invalid verification options before fetching', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const client = new TqxClient({ apiKey: 'key', fetch })
+
+    await expect(
+      // @ts-expect-error JavaScript callers can pass a non-boolean.
+      client.user.verify({ activateAgent: 'false' }),
+    ).rejects.toBeInstanceOf(TqxValidationError)
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('encodes list filters as query parameters', async () => {
@@ -238,6 +289,7 @@ describe('TqxClient', () => {
     const client = new TqxClient({ baseUrl: 'https://api.example.test', apiKey: 'key', fetch })
 
     await client.trading.listPositions({
+      agentId: 'agent-2',
       symbol: '00700.HK',
       market: 'HK',
       limit: 10,
@@ -246,6 +298,7 @@ describe('TqxClient', () => {
 
     const url = new URL(String(fetch.mock.calls[0]?.[0]))
     expect(Object.fromEntries(url.searchParams)).toEqual({
+      agent_id: 'agent-2',
       symbol: '00700.HK',
       market: 'HK',
       limit: '10',
@@ -406,6 +459,7 @@ describe('TqxClient', () => {
 
     await expect(
       client.trading.placeOrder({
+        agentId: 'agent-2',
         symbol: ' aapl.us ',
         side: 'BUY',
         orderType: 'LIMIT',
@@ -416,7 +470,8 @@ describe('TqxClient', () => {
       }),
     ).resolves.toEqual(signal)
 
-    const [, init] = fetch.mock.calls[0]!
+    const [url, init] = fetch.mock.calls[0]!
+    expect(new URL(String(url)).searchParams.get('agent_id')).toBe('agent-2')
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('signal-001')
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -972,27 +1027,39 @@ describe('TqxClient', () => {
       .mockResolvedValueOnce(response(signal))
     const client = new TqxClient({ baseUrl: 'https://api.example.test', apiKey: 'key', fetch })
 
-    await expect(client.trading.getAccount({ currency: 'HKD' })).resolves.toEqual(account)
+    await expect(
+      client.trading.getAccount({ currency: 'HKD', agentId: 'agent-2' }),
+    ).resolves.toEqual(account)
     expect(safeParse(TradingAccountDataSchema, { ...account, account_id: '101' }).success).toBe(
       true,
     )
-    await expect(client.trading.listOrders({ limit: 1 })).resolves.toEqual({
+    await expect(client.trading.listOrders({ limit: 1, agentId: 'agent-2' })).resolves.toEqual({
       items: [order],
       next_cursor: null,
     })
-    await expect(client.trading.getOrder('order/1')).resolves.toEqual(order)
+    await expect(client.trading.getOrder('order/1', { agentId: 'agent-2' })).resolves.toEqual(order)
     await expect(
-      client.trading.modifyOrder({ orderId: 'order/1', price: '186.00' }),
+      client.trading.modifyOrder({ orderId: 'order/1', price: '186.00', agentId: 'agent-2' }),
     ).resolves.toEqual({ order_id: 'order/1', accepted: true })
-    await expect(client.trading.cancelOrder('order/1')).resolves.toEqual({
+    await expect(client.trading.cancelOrder('order/1', { agentId: 'agent-2' })).resolves.toEqual({
       order_id: 'order/1',
       accepted: true,
     })
     await expect(
-      client.trading.listTrades({ market: 'US', orderId: 'order/1', limit: 5 }),
+      client.trading.listTrades({ market: 'US', orderId: 'order/1', limit: 5, agentId: 'agent-2' }),
     ).resolves.toEqual({ items: [trade], next_cursor: null })
-    await expect(client.trading.getSignal('signal-remaining')).resolves.toEqual(signal)
+    await expect(
+      client.trading.getSignal('signal-remaining', { agentId: 'agent-2' }),
+    ).resolves.toEqual(signal)
 
+    for (const [url, init] of fetch.mock.calls) {
+      expect(new URL(String(url)).searchParams.get('agent_id')).toBe('agent-2')
+      expect(new Headers(init?.headers).get('X-API-Key')).toBe('key')
+    }
+    await expect(client.trading.getAccount({ agentId: 'invalid id' })).rejects.toBeInstanceOf(
+      TqxValidationError,
+    )
+    expect(fetch).toHaveBeenCalledTimes(7)
     expect(String(fetch.mock.calls[2]?.[0])).toContain('/orders/order%2F1')
     expect(fetch.mock.calls[3]?.[1]?.method).toBe('PATCH')
     expect(fetch.mock.calls[4]?.[1]?.method).toBe('DELETE')
@@ -1024,6 +1091,7 @@ describe('TqxClient', () => {
 
     await expect(
       client.trading.listCashFlows({
+        agentId: 'agent-2',
         startDate: '2026-10-01',
         endDate: '2026-10-21',
         currency: 'USD',
@@ -1034,6 +1102,7 @@ describe('TqxClient', () => {
     const url = new URL(String(fetch.mock.calls[0]?.[0]))
     expect(url.pathname).toBe('/openapi/v1/trading/cash-flows')
     expect(Object.fromEntries(url.searchParams)).toEqual({
+      agent_id: 'agent-2',
       start_date: '2026-10-01',
       end_date: '2026-10-21',
       currency: 'USD',
@@ -1049,7 +1118,9 @@ describe('TqxClient', () => {
       first_active_at: '2026-10-28T02:03:04Z',
       newly_marked: true,
     }
-    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response(activity))
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () => response(activity))
     const client = new TqxClient({ baseUrl: 'https://api.example.test', apiKey: 'key', fetch })
 
     await expect(client.trading.hold()).resolves.toEqual(activity)
@@ -1059,6 +1130,8 @@ describe('TqxClient', () => {
     )
     expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(fetch.mock.calls[0]?.[1]?.body).toBeUndefined()
+    await expect(client.trading.hold({ agentId: 'agent-1' })).resolves.toEqual(activity)
+    expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.get('agent_id')).toBe('agent-1')
   })
 
   it('rejects malformed cash flow dates before sending a request', async () => {

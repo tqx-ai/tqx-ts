@@ -25,7 +25,6 @@ export function registerBugReport(server: McpServer, context: TradingToolContext
     async (request, auth) => {
       const report = await context.gateway.call(auth, 'bugReport', {
         idempotencyKey: request.idempotencyKey,
-        requiresAgent: false,
         tokenScopes: [],
         body: { title: request.title, description: request.description },
       })

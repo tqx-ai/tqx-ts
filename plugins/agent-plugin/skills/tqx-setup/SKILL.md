@@ -43,16 +43,16 @@ client security policy.
 
 ## Switching the AI Trading Account
 
-Trading authorization is bound to the `agent_id` in the MCP access token. If a
-user wants to switch to another AI trading account, the Agent client MUST remove
-the currently stored MCP access token and refresh token before starting a new
-authorization.
+With **All trading accounts** authorization, specify the target `request.agentId`
+on each trading call and verify the account with a read-only snapshot. For a
+single-account authorization, switching the bound account requires a fresh
+OAuth authorization. Remove the stored MCP access and refresh tokens first.
 
 The client must then:
 
 1. start a fresh OAuth authorization request;
 2. request the required trading scopes, such as `trade:read` and `order:write`;
-3. show the TQX consent page and let the user select the target AI trading account;
+3. show the TQX consent page and let the user select the target AI trading account or **All trading accounts**;
 4. complete the callback and store the newly issued token pair; and
 5. verify the resulting account before using a trading tool.
 
@@ -62,8 +62,7 @@ refresh operation preserves the existing `agent_id`. If a client has no explicit
 logout command, use its documented credential-removal or MCP reauthorization
 flow; never ask the user to manually copy or edit token files.
 
-The setup flow must not report that the account changed until the new consent
-completed and a read-only trading call confirms the new authorized account.
+After reauthorization, confirm the target account with a read-only trading call.
 
 ## Client Metadata 403
 

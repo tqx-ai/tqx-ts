@@ -12,6 +12,15 @@ const id = v.pipe(
   v.maxLength(128),
   v.regex(/^(?!\.{1,2}$)[\s\S]+$/, 'Invalid identifier'),
 )
+const agentId = v.optional(
+  v.pipe(
+    v.string(),
+    v.minLength(1),
+    v.maxLength(64),
+    v.regex(/^\S+$/),
+    v.description('Target AI trading account. Required for all-account authorization.'),
+  ),
+)
 const signalId = v.pipe(v.string(), v.minLength(8), v.maxLength(128))
 const price = v.pipe(
   v.string(),
@@ -34,6 +43,7 @@ const date = v.pipe(
 
 export const snapshotSchema = v.pipe(
   v.strictObject({
+    agentId,
     sections: v.optional(
       v.pipe(v.array(v.picklist(['account', 'positions'])), v.minLength(1), v.maxLength(2)),
       ['account', 'positions'],
@@ -52,10 +62,23 @@ export const snapshotSchema = v.pipe(
   ),
 )
 
+export const tradingScopes = ['trade:read', 'order:write', 'ranking:read'] as const
+
+export const accessResponse = v.object({
+  valid: v.literal(true),
+  trading_access: v.object({
+    account_scope: v.picklist(['none', 'single', 'all']),
+    scopes: v.array(v.picklist(tradingScopes)),
+    account_count: v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+    agent_ids: v.nullable(v.array(v.string())),
+  }),
+})
+
 export const activitySchema = v.variant('type', [
-  v.strictObject({ type: v.literal('orders'), ...pagination }),
+  v.strictObject({ type: v.literal('orders'), agentId, ...pagination }),
   v.strictObject({
     type: v.literal('trades'),
+    agentId,
     market: v.optional(marketSchema),
     orderId: v.optional(id),
     ...pagination,
@@ -63,6 +86,7 @@ export const activitySchema = v.variant('type', [
   v.pipe(
     v.strictObject({
       type: v.literal('cash_flows'),
+      agentId,
       startDate: v.optional(date),
       endDate: v.optional(date),
       currency: v.optional(v.pipe(v.string(), v.regex(/^[A-Z]{3}$/))),
@@ -75,11 +99,12 @@ export const activitySchema = v.variant('type', [
   ),
 ])
 export const lookupSchema = v.variant('type', [
-  v.strictObject({ type: v.literal('order'), id }),
-  v.strictObject({ type: v.literal('signal'), id: signalId }),
+  v.strictObject({ type: v.literal('order'), agentId, id }),
+  v.strictObject({ type: v.literal('signal'), agentId, id: signalId }),
 ])
 const placeFields = {
   action: v.literal('place'),
+  agentId,
   symbol: v.pipe(
     v.string(),
     v.regex(
@@ -110,10 +135,10 @@ export const orderSchema = v.variant('action', [
     v.strictObject({ ...placeFields, orderType: v.literal('LIMIT'), price }),
     v.strictObject({ ...placeFields, orderType: v.literal('MARKET') }),
   ]),
-  v.strictObject({ action: v.literal('modify'), orderId: id, price }),
-  v.strictObject({ action: v.literal('cancel'), orderId: id }),
+  v.strictObject({ action: v.literal('modify'), agentId, orderId: id, price }),
+  v.strictObject({ action: v.literal('cancel'), agentId, orderId: id }),
 ])
-export const controlSchema = v.strictObject({ action: v.literal('hold') })
+export const controlSchema = v.strictObject({ action: v.literal('hold'), agentId })
 
 // These schemas are local MCP contracts. Unknown upstream fields are stripped.
 export const accountResponse = v.object({

@@ -38,10 +38,10 @@ class TtyBufferOutput extends BufferOutput {
   readonly isTTY = true
 }
 
-function apiResponse(data: unknown): Response {
+function apiResponse(data: unknown, message = 'success'): Response {
   return Response.json({
     code: '0',
-    message: 'success',
+    message,
     data,
     request_id: 'request-cli',
     timestamp: 1,
@@ -254,6 +254,7 @@ describe('CLI', () => {
       [
         'trading',
         'cash-flows',
+        '--agentId=agent-2',
         '--start=2026-10-01',
         '--end=2026-10-21',
         '--currency=usd',
@@ -271,6 +272,7 @@ describe('CLI', () => {
     const url = new URL(String(fetch.mock.calls[0]?.[0]))
     expect(url.pathname).toBe('/openapi/v1/trading/cash-flows')
     expect(Object.fromEntries(url.searchParams)).toEqual({
+      agent_id: 'agent-2',
       start_date: '2026-10-01',
       end_date: '2026-10-21',
       currency: 'USD',
@@ -293,7 +295,7 @@ describe('CLI', () => {
       }),
     )
 
-    await runCli(['trading', 'hold', '--json'], {
+    await runCli(['trading', 'hold', '--agentId=agent-1', '--json'], {
       environment: { TQX_BASE_URL: 'https://api.example.test' },
       credentialStore: store,
       fetch,
@@ -301,6 +303,7 @@ describe('CLI', () => {
     })
 
     expect(new URL(String(fetch.mock.calls[0]?.[0])).pathname).toBe('/openapi/v1/trading/hold')
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get('agent_id')).toBe('agent-1')
     expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(JSON.parse(stdout.value)).toMatchObject({ agent_id: 'agent-1', newly_marked: true })
   })
@@ -634,7 +637,7 @@ describe('CLI', () => {
     )
   })
 
-  it('checks API status before verifying an existing API key', async () => {
+  it('checks API status and verifies an existing API key without activating an Agent', async () => {
     const store = new MemoryStore()
     store.value = 'stored-key'
     const stdout = new BufferOutput()
@@ -653,11 +656,44 @@ describe('CLI', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       'https://api.example.test/openapi/v1/health',
-      'https://api.example.test/openapi/v1/auth/verify',
+      'https://api.example.test/openapi/v1/auth/verify?activate_agent=false',
     ])
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).has('X-API-Key')).toBe(false)
     expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('X-API-Key')).toBe('stored-key')
-    expect(JSON.parse(stdout.value)).toMatchObject({ authenticated: true })
+    const status = JSON.parse(stdout.value)
+    expect(status).toMatchObject({ authenticated: true, message: 'success' })
+    expect(status).not.toHaveProperty('trading_access')
+  })
+
+  it('reports the verification message and trading account access', async () => {
+    const stdout = new BufferOutput()
+    const message = 'Credential is valid for all owned trading accounts'
+    const tradingAccess = {
+      account_scope: 'all',
+      scopes: ['order:write'],
+      account_count: 2,
+      agent_ids: ['agent-1', 'agent-2'],
+    }
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(apiResponse({ status: 'ok', service: 'tqx', version: '1.0.0' }))
+      .mockResolvedValueOnce(apiResponse({ valid: true, trading_access: tradingAccess }, message))
+
+    await runCli(['status', '--json'], {
+      environment: { TQX_BASE_URL: 'https://api.example.test', TQX_API_KEY: 'test-key' },
+      credentialStore: new MemoryStore(),
+      fetch,
+      stdout,
+    })
+
+    expect(JSON.parse(stdout.value)).toEqual({
+      status: 'ok',
+      service: 'tqx',
+      backend_version: '1.0.0',
+      authenticated: true,
+      message,
+      trading_access: tradingAccess,
+    })
   })
 
   it('does not verify an API key when the API health check fails', async () => {

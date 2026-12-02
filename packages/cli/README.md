@@ -40,6 +40,9 @@ tqx self-update --check --json
 tqx self-update --version=<version>
 ```
 
+`tqx status` checks the credential and reports available trading accounts without activating a
+pending account. `tqx login` uses the API's default verification and can activate a pending account.
+
 The self-update command verifies GitHub release checksums before replacing standalone binaries and
 updates global npm, pnpm, Yarn Classic, or Bun installations when detected. Automatic checks run
 at most once per 24 hours and never install a version without an explicit `tqx self-update`.

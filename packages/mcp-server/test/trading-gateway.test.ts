@@ -16,7 +16,10 @@ import {
 } from './helpers/trading'
 
 function setup(
-  options: { maxPerPrincipal?: number; maxConcurrent?: number; timeoutMs?: number } = {},
+  options: Pick<
+    TradingGateway['options'],
+    'maxPerPrincipal' | 'maxPerUser' | 'maxConcurrent' | 'timeoutMs'
+  > = {},
 ) {
   let sequence = 0
   const exchange = vi.fn<TokenExchange>(async (input) => ({
@@ -205,12 +208,12 @@ describe('independent trading gateway', () => {
             : name === 'bugReport'
               ? {
                   idempotencyKey: 'bug-report-001',
-                  requiresAgent: false,
                   tokenScopes: [],
                   body: { title: 'title', description: 'details' },
                 }
               : {}
-      await s.gateway.call(principal, name, request)
+      const agentId = name === 'bugReport' ? undefined : 'agent-2'
+      await s.gateway.call(principal, name, { ...request, agentId })
       expect(s.exchange).toHaveBeenCalledWith(
         expect.objectContaining({
           scopes: name === 'bugReport' ? [] : [scope],
@@ -218,9 +221,10 @@ describe('independent trading gateway', () => {
         }),
       )
       const [url, init] = s.fetch.mock.calls[0]!
-      expect(String(url)).toBe(
+      expect(String(url).split('?')[0]).toBe(
         `${tradingConfig.baseUrl}${name === 'bugReport' ? '/openapi/v1/' : '/openapi/v1/trading/'}${path}`,
       )
+      expect(new URL(String(url)).searchParams.get('agent_id')).toBe(agentId ?? null)
       expect(init!.method).toBe(method)
       expect(Object.fromEntries(new Headers(init!.headers))).toEqual(
         name === 'bugReport'
@@ -361,6 +365,75 @@ describe('independent trading gateway', () => {
       new Set(s.fetch.mock.calls.map(([, init]) => new Headers(init!.headers).get('Authorization')))
         .size,
     ).toBe(2)
+  })
+
+  it('uses separate concurrency slots for accounts under an all-account grant', async () => {
+    const s = setup({ maxPerPrincipal: 1, maxConcurrent: 2 })
+    const allAccounts = { ...auth(), extra: { sub: 'user-1' } }
+    let finish!: (response: Response) => void
+    s.fetch.mockImplementationOnce(async () => new Promise((resolve) => (finish = resolve)))
+    const pending = s.gateway.call(allAccounts, 'account', { agentId: 'agent-1' })
+    await vi.waitFor(() => expect(s.fetch).toHaveBeenCalledTimes(1))
+    try {
+      await expect(
+        s.gateway.call(allAccounts, 'account', { agentId: 'agent-1' }),
+      ).rejects.toMatchObject({ kind: 'busy' })
+      await expect(s.gateway.call(allAccounts, 'account', { agentId: 'agent-2' })).resolves.toEqual(
+        account,
+      )
+    } finally {
+      finish(envelope(account))
+      await pending
+    }
+  })
+
+  it('limits all accounts and tokens for a user while leaving slots for other users', async () => {
+    const s = setup({ maxPerUser: 2 })
+    const alice = { ...auth(), extra: { sub: 'alice' } }
+    const renewed = { ...alice, token: 'renewed-mcp-token' }
+    const bob = { ...auth(), token: 'bob-mcp-token', extra: { sub: 'bob' } }
+    let finish!: () => void
+    const holdAlice = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    s.fetch.mockImplementation(async (url) => {
+      const agentId = new URL(String(url)).searchParams.get('agent_id')
+      if (agentId === 'alice-1' || agentId === 'alice-2') await holdAlice
+      return envelope(account)
+    })
+    const pending = Promise.all([
+      s.gateway.call(alice, 'account', { agentId: 'alice-1' }),
+      s.gateway.call(alice, 'account', { agentId: 'alice-2' }),
+    ])
+    try {
+      await vi.waitFor(() => expect(s.fetch).toHaveBeenCalledTimes(2))
+      await expect(
+        s.gateway.call(renewed, 'account', { agentId: 'alice-3' }),
+      ).rejects.toMatchObject({ kind: 'busy' })
+      expect(s.exchange).toHaveBeenCalledTimes(1)
+      await expect(s.gateway.call(bob, 'account', { agentId: 'bob-1' })).resolves.toEqual(account)
+    } finally {
+      finish()
+      await pending
+    }
+    await expect(s.gateway.call(renewed, 'account', { agentId: 'alice-3' })).resolves.toEqual(
+      account,
+    )
+  })
+
+  it('records the requested account when a mismatched write is rejected', async () => {
+    const s = setup()
+    s.fetch.mockResolvedValueOnce(envelope(null, 403, 'agent_id_mismatch'))
+    await expect(
+      s.gateway.call(auth(), 'cancel', { id: 'order-1', agentId: 'other-agent' }),
+    ).rejects.toMatchObject({ details: { code: 'agent_id_mismatch' } })
+    expect(s.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: 'other-agent',
+        code: 'agent_id_mismatch',
+        result: 'error',
+      }),
+    )
   })
 
   it.each(['.', '..', ''])(

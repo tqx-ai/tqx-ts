@@ -20,7 +20,7 @@ Do not load the full reference set for a balance query. Follow installation step
 
 ## Connect and report evidence
 
-For account access or a competition request, authenticate with the available key, run `tqx status --json`, and require `authenticated: true`. Then query `tqx trading account --json`; also query `tqx trading positions --json` when requested or needed to build a strategy from holdings. Report actual mode, funds, positions and freshness before asking for missing strategy preferences. Repair a failed connection before claiming access. Do not ask the user to repeat setup in a terminal when the agent can perform it.
+For account access or a competition request, authenticate with the available key, run `tqx status --json`, and require `authenticated: true`. Use `trading_access` to check permissions and discover available Agent IDs when present. For an all-account key, pass the target ID as `--agentId` to trading commands. Then query `tqx trading account --json` and check positions when requested or needed to build a strategy from holdings. Report actual mode, funds, positions and freshness before asking for missing strategy preferences. Repair a failed connection before claiming access. Do not ask the user to repeat setup in a terminal when the agent can perform it.
 
 For a read-only request, return the requested current data and stop. Use the command reference and deployed `--help` for parameters, parse `--json`, retain decimal strings, pagination, null values and `as_of`/`is_stale`. Do not substitute remembered balances or fabricate values.
 

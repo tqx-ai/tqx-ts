@@ -114,7 +114,7 @@ describe('API token provider', () => {
     expect(s.exchange).toHaveBeenCalledTimes(2)
   })
 
-  it('checks agent, scope and expiry before consulting cache', async () => {
+  it('checks scope and expiry before consulting cache', async () => {
     const s = setup()
     await s.provider.get(s.auth, scopes)
     await Promise.all(
@@ -122,7 +122,6 @@ describe('API token provider', () => {
         { ...s.auth, scopes: [] },
         { ...s.auth, expiresAt: 1000 },
         { ...s.auth, expiresAt: undefined },
-        { ...s.auth, extra: {} },
       ].map((identity) =>
         expect(s.provider.get(identity, scopes)).rejects.toThrow('authorization'),
       ),
@@ -130,10 +129,10 @@ describe('API token provider', () => {
     expect(s.exchange).toHaveBeenCalledTimes(1)
   })
 
-  it('allows a non-Agent exchange when the caller opts out of the Agent requirement', async () => {
+  it('exchanges an all-account trading authorization without an Agent claim', async () => {
     const s = setup()
     const identity = { ...s.auth, scopes: ['ranking:read'], extra: { sub: 'user-1' } }
-    await expect(s.provider.get(identity, ['ranking:read'], true, false)).resolves.toMatchObject({
+    await expect(s.provider.get(identity, ['ranking:read'], true)).resolves.toMatchObject({
       scopes: ['ranking:read'],
     })
     expect(s.exchange).toHaveBeenCalledWith(expect.objectContaining({ scopes: ['ranking:read'] }))
@@ -142,9 +141,9 @@ describe('API token provider', () => {
   it('invalidates a cached non-Agent exchange with the same cache key', async () => {
     const s = setup()
     const identity = { ...s.auth, scopes: ['ranking:read'], extra: { sub: 'user-1' } }
-    const first = await s.provider.get(identity, ['ranking:read'], false, false)
+    const first = await s.provider.get(identity, ['ranking:read'])
     await s.provider.invalidate(identity, ['ranking:read'], first)
-    const second = await s.provider.get(identity, ['ranking:read'], false, false)
+    const second = await s.provider.get(identity, ['ranking:read'])
     expect(second).not.toBe(first)
     expect(s.exchange).toHaveBeenCalledTimes(2)
   })

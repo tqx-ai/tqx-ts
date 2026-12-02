@@ -134,18 +134,27 @@ describe('trading runtime options', () => {
     }
   })
 
-  it.each(['global', 'principal'] as const)('applies the %s concurrency limit', async (limit) => {
-    const s = setup(limit === 'global' ? { maxConcurrent: 1 } : { maxPerPrincipal: 1 })
+  const concurrencyLimits = [
+    ['global', { maxConcurrent: 1 }],
+    ['principal', { maxPerPrincipal: 1 }],
+    ['user', { maxPerUser: 1 }],
+  ] as const
+
+  it.each(concurrencyLimits)('applies the %s concurrency limit', async (limit, options) => {
+    const s = setup(options)
     let finish!: (response: Response) => void
+    const respond = s.fetch.getMockImplementation()!
     const pending = new Promise<Response>((resolve) => {
       finish = resolve
     })
-    const respond = s.fetch.getMockImplementation()!
     s.fetch.mockImplementation((url, init) =>
-      String(url) === tradingConfig.tokenEndpoint ? respond(url, init) : pending,
+      String(url) === tradingConfig.tokenEndpoint ||
+      new URL(String(url)).searchParams.get('agent_id') === 'agent-2'
+        ? respond(url, init)
+        : pending,
     )
-    const principal = auth()
-    const first = s.runtime.gateway.call(principal, 'account')
+    const principal = { ...auth(), extra: { sub: 'user-1' } }
+    const first = s.runtime.gateway.call(principal, 'account', { agentId: 'agent-1' })
     try {
       await expect(
         s.runtime.gateway.call(
@@ -153,6 +162,7 @@ describe('trading runtime options', () => {
             ? { ...principal, token: 'other-token', clientId: 'other-client' }
             : principal,
           'account',
+          { agentId: limit === 'user' ? 'agent-2' : 'agent-1' },
         ),
       ).rejects.toMatchObject({ kind: 'busy' })
     } finally {

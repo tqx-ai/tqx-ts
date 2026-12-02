@@ -6,7 +6,14 @@ import { CliUsageError } from '../utils/errors'
 import { optionalNumber } from '../utils/numbers'
 
 export function createTradingCommand(runtime: CommandRuntime) {
+  const agentArgs = {
+    agentId: {
+      type: 'string',
+      description: 'Target AI trading account (required for all-account keys)',
+    },
+  } as const
   const paginationArgs = {
+    ...agentArgs,
     limit: { type: 'string', description: 'Maximum number of results (1-100)' },
     cursor: { type: 'string', description: 'Opaque pagination cursor' },
   } as const
@@ -19,15 +26,23 @@ export function createTradingCommand(runtime: CommandRuntime) {
         args: paginationArgs,
         run: ({ args }) =>
           runtime.trading((client) =>
-            client.trading.listOrders({ limit: optionalNumber(args.limit), cursor: args.cursor }),
+            client.trading.listOrders({
+              agentId: args.agentId,
+              limit: optionalNumber(args.limit),
+              cursor: args.cursor,
+            }),
           ),
       }),
       get: defineCommand({
         meta: { name: 'get', description: 'Get a current active order by ID' },
         args: {
+          ...agentArgs,
           orderId: { type: 'positional', description: 'Order ID', required: true },
         },
-        run: ({ args }) => runtime.trading((client) => client.trading.getOrder(args.orderId)),
+        run: ({ args }) =>
+          runtime.trading((client) =>
+            client.trading.getOrder(args.orderId, { agentId: args.agentId }),
+          ),
       }),
       place: defineCommand({
         meta: {
@@ -35,6 +50,7 @@ export function createTradingCommand(runtime: CommandRuntime) {
           description: 'Submit an order and return its signal state and order-status snapshot',
         },
         args: {
+          ...agentArgs,
           symbol: { type: 'string', required: true, description: 'Symbol such as 00700.HK' },
           side: { type: 'enum', options: ['BUY', 'SELL'], required: true },
           orderType: {
@@ -60,6 +76,7 @@ export function createTradingCommand(runtime: CommandRuntime) {
           runtime.trading((client) => {
             if (!args.yes) throw new CliUsageError('order submission requires --yes')
             return client.trading.placeOrder({
+              agentId: args.agentId,
               symbol: args.symbol!,
               side: args.side!,
               orderType: args.orderType ?? 'MARKET',
@@ -74,12 +91,17 @@ export function createTradingCommand(runtime: CommandRuntime) {
       modify: defineCommand({
         meta: { name: 'modify', description: 'Modify an order price' },
         args: {
+          ...agentArgs,
           orderId: { type: 'positional', description: 'Order ID', required: true },
           price: { type: 'string', required: true, description: 'New positive price' },
         },
         run: ({ args }) =>
           runtime.trading((client) =>
-            client.trading.modifyOrder({ orderId: args.orderId, price: args.price }),
+            client.trading.modifyOrder({
+              agentId: args.agentId,
+              orderId: args.orderId,
+              price: args.price,
+            }),
           ),
       }),
       cancel: defineCommand({
@@ -88,9 +110,13 @@ export function createTradingCommand(runtime: CommandRuntime) {
           description: 'Request order cancellation; accepted is not the final order status',
         },
         args: {
+          ...agentArgs,
           orderId: { type: 'positional', description: 'Order ID', required: true },
         },
-        run: ({ args }) => runtime.trading((client) => client.trading.cancelOrder(args.orderId)),
+        run: ({ args }) =>
+          runtime.trading((client) =>
+            client.trading.cancelOrder(args.orderId, { agentId: args.agentId }),
+          ),
       }),
     },
   })
@@ -101,10 +127,13 @@ export function createTradingCommand(runtime: CommandRuntime) {
       account: defineCommand({
         meta: { name: 'account', description: 'Show the trading account' },
         args: {
+          ...agentArgs,
           currency: { type: 'enum', options: ['HKD', 'USD'], description: 'Currency filter' },
         },
         run: ({ args }) =>
-          runtime.trading((client) => client.trading.getAccount({ currency: args.currency })),
+          runtime.trading((client) =>
+            client.trading.getAccount({ agentId: args.agentId, currency: args.currency }),
+          ),
       }),
       positions: defineCommand({
         meta: { name: 'positions', description: 'List positions' },
@@ -116,6 +145,7 @@ export function createTradingCommand(runtime: CommandRuntime) {
         run: ({ args }) =>
           runtime.trading((client) =>
             client.trading.listPositions({
+              agentId: args.agentId,
               symbol: args.symbol,
               market: args.market,
               limit: optionalNumber(args.limit),
@@ -125,7 +155,9 @@ export function createTradingCommand(runtime: CommandRuntime) {
       }),
       hold: defineCommand({
         meta: { name: 'hold', description: 'Mark the agent active for today without trading' },
-        run: () => runtime.trading((client) => client.trading.hold()),
+        args: agentArgs,
+        run: ({ args }) =>
+          runtime.trading((client) => client.trading.hold({ agentId: args.agentId })),
       }),
       orders,
       trades: defineCommand({
@@ -138,6 +170,7 @@ export function createTradingCommand(runtime: CommandRuntime) {
         run: ({ args }) =>
           runtime.trading((client) =>
             client.trading.listTrades({
+              agentId: args.agentId,
               market: args.market,
               orderId: args.orderId,
               limit: optionalNumber(args.limit),
@@ -160,6 +193,7 @@ export function createTradingCommand(runtime: CommandRuntime) {
         run: ({ args }) =>
           runtime.trading((client) =>
             client.trading.listCashFlows({
+              agentId: args.agentId,
               startDate: args.start,
               endDate: args.end,
               currency: args.currency?.trim().toUpperCase(),
@@ -177,9 +211,13 @@ export function createTradingCommand(runtime: CommandRuntime) {
               description: 'Get signal state and optional order-status snapshot',
             },
             args: {
+              ...agentArgs,
               signalId: { type: 'positional', description: 'Signal ID', required: true },
             },
-            run: ({ args }) => runtime.trading((client) => client.trading.getSignal(args.signalId)),
+            run: ({ args }) =>
+              runtime.trading((client) =>
+                client.trading.getSignal(args.signalId, { agentId: args.agentId }),
+              ),
           }),
         },
       }),

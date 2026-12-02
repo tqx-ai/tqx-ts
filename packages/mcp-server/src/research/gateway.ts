@@ -94,14 +94,14 @@ export class ResearchGateway {
     const write =
       scope !== 'research:read' || (request.method !== undefined && request.method !== 'GET')
     try {
-      let token = await this.tokens.get(auth, [scope], write, false)
+      let token = await this.tokens.get(auth, [scope], write)
       try {
         return await this.#execute(token.token, request, write)
       } catch (error) {
         if (!(error instanceof ResearchError) || error.details?.status !== 401) throw error
         await this.tokens.invalidate(auth, [scope], token)
         if (write) throw error
-        token = await this.tokens.get(auth, [scope], false, false)
+        token = await this.tokens.get(auth, [scope], false)
         try {
           return await this.#execute(token.token, request, false)
         } catch (retryError) {
