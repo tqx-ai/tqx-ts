@@ -198,6 +198,9 @@ h1 {
     11px Inter,
     sans-serif;
 }
+.axis-label::selection {
+  fill: var(--canvas);
+}
 .strategy-line {
   stroke: rgba(255, 255, 255, 0.88);
   stroke-width: 1.8;
