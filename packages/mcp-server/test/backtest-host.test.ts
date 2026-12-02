@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { connectHost, readToolResult, type HostEvents } from '../src/ui/qube/backtest/adapters/host'
 import { REPORT_META } from '../src/research/backtest-report/contract'
 import { fixture } from '../src/ui/qube/backtest/dev/fixtures'
 import { fixtureResearch } from '../src/ui/qube/backtest/adapters/fixture'
+
+beforeEach(() => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {})
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
