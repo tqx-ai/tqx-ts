@@ -27,6 +27,8 @@ The template guide links complete source examples when needed. Read [source cons
 
 Infer `hk` or `us` from the request, asking only if unresolved. Source/design-only requests need no credentials or remote resources. Perform mutations only within the requested task; deletion requires `--yes`. Prefer CLI/SDK and non-browser HTTP clients. Use available credentials without exposing them in replies, logs, source or ordinary files; read authentication guidance when setup is needed.
 
+When a stock screen or strategy needs a candidate universe and the user leaves it open, apply the [default stock universe](references/cross_sectional_strategies.md#default-stock-universe). Keep explicitly requested symbols, asset types and universe definitions.
+
 For ordinary analyses/backtests, save requested settings first, verify saved values, matching valid source/configuration validation and no `parameters_draft`, then submit with the returned revisions and no run overrides. Explicit temporary overrides do not persist. Follow the workflow for conflicts, retries, versions and tuning.
 
 Keep returned IDs, revisions and request receipts. Poll the same run to a terminal state; timeout, empty partial results or a missing benchmark do not justify a fresh submission or a zero-return claim. CLI `SUCCESS` corresponds to server `succeeded`; other states are not successful completion. Use `--json`, including JSON errors on stderr.

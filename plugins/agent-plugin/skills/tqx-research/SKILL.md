@@ -23,6 +23,8 @@ Read only the matching references and selected market; do not preload the direct
 
 Infer `hk` or `us` from the task, asking only if unresolved. Source/design-only requests need no credentials or remote resources. Mutations must fit the user's requested scope; deletion requires `confirm: true`. Do not reconfirm an already authorized operation. Read/write/run operations require `research:read`/`research:write`/`research:run` respectively.
 
+When a stock screen or strategy needs a candidate universe and the user leaves it open, apply the [default stock universe](references/cross_sectional_strategies.md#default-stock-universe). Keep explicitly requested symbols, asset types and universe definitions.
+
 Ordinary analyses/backtests first save requested settings with resource update. Check saved values, valid `parameterValidation` matching `configRevision`, current valid source and no `parametersDraft`. Submit the saved revisions without `parameters`/`backtest`; explicit temporary overrides do not persist. Use the workflow for conflicts and tuning apply.
 
 Keep IDs, revisions and request receipts. Poll the same run to a terminal state; timeout, partial results or missing benchmarks are not success or a reason to resubmit. Inspect actual parameters, dates, source snapshots, coverage and costs before interpreting results. Static validity does not establish runtime success or absence of look-ahead bias.

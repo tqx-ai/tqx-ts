@@ -12,11 +12,15 @@ Install dependencies and run the complete check suite:
 
 ```bash
 bun install
-bun run test
+bun run check-all
 ```
 
-`bun run test` checks formatting, lint, TypeScript types, Vitest tests, production builds, and
-Node/Bun smoke tests.
+`bun run check-all` checks doc synchronization, Skill sizes, formatting, lint, and TypeScript types,
+then runs Vitest tests, production builds, and Node/Bun smoke tests.
+
+`bun run skills:size:check` checks the root and plugin Skill directories. It caps counted files at
+100,000 bytes each and 400,000 bytes per Skill, with exemptions for documented media and font types
+and common dependency lock files.
 
 ## Environment
 
