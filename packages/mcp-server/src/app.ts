@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { createMcpHonoApp } from '@modelcontextprotocol/hono'
 import type { McpServerFactory, OAuthTokenVerifier } from '@modelcontextprotocol/server'
 import type { SkillsExtension } from '@modelcontextprotocol/server/ext/skills'
@@ -36,6 +38,14 @@ import {
 
 const authLog = getLogger('auth')
 const auditLog = getLogger('audit')
+
+const setupDocuments = [
+  'setup.md',
+  'setup/codex.md',
+  'setup/claude-code.md',
+  'setup/claude-desktop.md',
+  'setup/generic.md',
+] as const
 
 const anonymousMethods = new Set([
   'initialize',
@@ -178,6 +188,16 @@ export function createApp(options: AppOptions = {}) {
   )
 
   mcpApp.get('/healthz', (c) => c.json({ status: 'ok' }))
+  const shellResourceUrl = "'" + config.resourceUrl.replaceAll("'", "'\\''") + "'"
+  for (const file of setupDocuments) {
+    mcpApp.get(`/mcp/${file}`, async (c) => {
+      const markdown = await readFile(new URL(`./assets/mcp/${file}`, import.meta.url), 'utf8')
+      const body = markdown
+        .replaceAll('{{MCP_URL}}', () => config.resourceUrl)
+        .replaceAll('{{MCP_SHELL_URL}}', () => shellResourceUrl)
+      return c.body(body, 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+    })
+  }
   mcpApp.get(metadata.url.pathname, (c) => c.json(metadata.document))
   if (metadata.url.pathname !== '/.well-known/oauth-protected-resource') {
     mcpApp.get('/.well-known/oauth-protected-resource', (c) => c.json(metadata.document))
