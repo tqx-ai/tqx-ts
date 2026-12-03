@@ -39,5 +39,5 @@
 
 - Cover each endpoint's URL, method, headers, body mapping, query serialization, validation, and
   gateway error shape in `test/`.
-- Run `bun run typecheck` and the focused Vitest file during development. Run `bun run test` before
+- Run `bun run typecheck` and the focused Vitest file during development. Run `bun run check-all` before
   handoff; run `bun run pack:check` for public-surface or packaging changes.

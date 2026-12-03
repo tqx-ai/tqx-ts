@@ -20,8 +20,7 @@ export interface GatewayRequest {
   query?: Record<string, string | number | undefined>
   body?: Record<string, unknown>
   idempotencyKey?: string
-  /** Internal token-exchange policy; never sent to the upstream API. */
-  requiresAgent?: boolean
+  agentId?: string
   /** Internal downstream scope override; never sent to the upstream API. */
   tokenScope?: TradingScope
   /** Internal downstream scope set; an empty set is reserved for scope-free operations. */
@@ -32,6 +31,7 @@ export class TradingGateway {
   readonly #fetch: typeof globalThis.fetch
   readonly #now: () => number
   #active = 0
+  readonly #userActive = new Map<string, number>()
   readonly #principalActive = new Map<string, number>()
 
   constructor(
@@ -42,6 +42,7 @@ export class TradingGateway {
       now?: () => number
       timeoutMs?: number
       maxConcurrent?: number
+      maxPerUser?: number
       maxPerPrincipal?: number
       audit?: (event: TradingAuditEvent) => void
     } = {},
@@ -57,10 +58,20 @@ export class TradingGateway {
   ): Promise<v.InferOutput<(typeof operations)[N]['schema']>> {
     if (this.#active >= (this.options.maxConcurrent ?? 100))
       throw new TradingError('busy', 'Trading gateway busy; retry later')
-    const principal = JSON.stringify([auth.extra?.sub, auth.extra?.agent_id, auth.clientId])
+    const boundAgentId = typeof auth.extra?.agent_id === 'string' ? auth.extra.agent_id : undefined
+    const user = JSON.stringify([auth.extra?.sub, auth.clientId])
+    const principal = JSON.stringify([
+      auth.extra?.sub,
+      boundAgentId ?? request.agentId,
+      auth.clientId,
+    ])
+    const userActive = this.#userActive.get(user) ?? 0
+    if (userActive >= (this.options.maxPerUser ?? 12))
+      throw new TradingError('busy', 'Trading user busy; retry later')
     const active = this.#principalActive.get(principal) ?? 0
     if (active >= (this.options.maxPerPrincipal ?? 4))
       throw new TradingError('busy', 'Trading principal busy; retry later')
+    this.#userActive.set(user, userActive + 1)
     this.#principalActive.set(principal, active + 1)
     this.#active += 1
     const op = operations[name]
@@ -83,8 +94,7 @@ export class TradingGateway {
       const scope = request.tokenScope ?? op.scope
       const scopes = request.tokenScopes ?? (scope ? [scope] : [])
       const bypassCache = op.write || scopes.includes('order:write')
-      const requiresAgent = request.requiresAgent ?? true
-      const token = await this.tokens.get(auth, scopes, bypassCache, requiresAgent)
+      const token = await this.tokens.get(auth, scopes, bypassCache)
       const url = new URL(
         op.path + (request.id === undefined ? '' : `/${encodeURIComponent(request.id)}`),
         this.baseUrl,
@@ -92,6 +102,7 @@ export class TradingGateway {
       for (const [key, value] of Object.entries(request.query ?? {})) {
         if (value !== undefined) url.searchParams.set(key, String(value))
       }
+      if (request.agentId !== undefined) url.searchParams.set('agent_id', request.agentId)
       let attempt = 0
       let attemptStatus: number | undefined
       const executeAttempt = async (accessToken: string) => {
@@ -216,7 +227,7 @@ export class TradingGateway {
       } catch (error) {
         if (!op.write && error instanceof TradingError && error.details.status === 401) {
           await this.tokens.invalidate(auth, scopes, token)
-          const refreshed = await this.tokens.get(auth, scopes, bypassCache, requiresAgent)
+          const refreshed = await this.tokens.get(auth, scopes, bypassCache)
           try {
             output = await execute(refreshed.token)
           } catch (retryError) {
@@ -240,6 +251,9 @@ export class TradingGateway {
       throw error
     } finally {
       this.#active -= 1
+      const remainingUser = (this.#userActive.get(user) ?? 1) - 1
+      if (remainingUser > 0) this.#userActive.set(user, remainingUser)
+      else this.#userActive.delete(user)
       const remaining = (this.#principalActive.get(principal) ?? 1) - 1
       if (remaining > 0) this.#principalActive.set(principal, remaining)
       else this.#principalActive.delete(principal)
@@ -251,7 +265,7 @@ export class TradingGateway {
             operation: name,
             at: new Date(this.#now()).toISOString(),
             subject: typeof auth.extra?.sub === 'string' ? auth.extra.sub : undefined,
-            agentId: typeof auth.extra?.agent_id === 'string' ? auth.extra.agent_id : undefined,
+            agentId: request.agentId ?? boundAgentId,
             clientId: auth.clientId,
             idempotencyKey: request.idempotencyKey,
             orderId,

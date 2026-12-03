@@ -52,7 +52,8 @@
   serialization, validation failures, and CLI output/exit status.
 - Unit tests resolve `@tqx-ai/sdk` to source through `vitest.config.ts`; do not rely on local
   `dist` output. Build and smoke checks cover package behavior.
-- Run the narrowest relevant test while developing, then run `bun run test` before handoff. It runs
-  formatting, linting, type checking, unit tests, production builds, and Node/Bun smoke tests.
+- Run the narrowest relevant test while developing, then run `bun run check-all` before handoff. It
+  checks doc synchronization, Skill sizes, formatting, linting, and types, then runs unit tests,
+  production builds, and Node/Bun smoke tests.
 - For packaging or release changes, also run `bun run pack:check` and, when relevant,
   `bun run release:check`. Release defaults must be valid HTTPS URLs.

@@ -27,14 +27,17 @@ export function registerLookup(server: McpServer, context: TradingToolContext): 
         return requireScopes(operations[operation].scope)(challengeContext)
       },
       description:
-        'Read one active order (trade:read) or trading signal (order:write) by exact opaque ID. A signal state is not the order lifecycle: ACCEPTED does not mean FILLED, and order_status may be null. Use after placing/modifying/cancelling; an unavailable active order does not prove cancellation or fill. Never reconstruct IDs.',
+        'Read one active order (trade:read) or trading signal (order:write) by exact opaque ID. A signal state is not the order lifecycle: ACCEPTED does not mean FILLED, and order_status may be null. Use after placing/modifying/cancelling; an unavailable active order does not prove cancellation or fill. Never reconstruct IDs. With all-account authorization, pass request.agentId.',
     },
     async (request, auth) =>
       result(
         'trading.lookup',
         {
           type: request.type,
-          ...(await context.gateway.call(auth, request.type, { id: request.id })),
+          ...(await context.gateway.call(auth, request.type, {
+            id: request.id,
+            agentId: request.agentId,
+          })),
         },
         context.now,
       ),

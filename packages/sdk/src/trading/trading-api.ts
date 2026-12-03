@@ -19,6 +19,7 @@ import {
   TradesDataSchema,
   TradesOptionsSchema,
   TradingAccountDataSchema,
+  TradingAgentOptionsSchema,
   type AccountOptions,
   type AgentActivityData,
   type CancelOrderData,
@@ -36,6 +37,7 @@ import {
   type TradesData,
   type TradesOptions,
   type TradingAccountData,
+  type TradingAgentOptions,
 } from './schemas'
 import APIs from '../config/APIs'
 
@@ -43,12 +45,12 @@ export interface TradingApi {
   getAccount(options?: AccountOptions): Promise<TradingAccountData>
   listPositions(options?: PositionsOptions): Promise<PositionsData>
   listOrders(options?: PaginationOptions): Promise<OrdersData>
-  getOrder(orderId: string): Promise<OrderData>
+  getOrder(orderId: string, options?: TradingAgentOptions): Promise<OrderData>
   /** Returns a signal envelope; `state` is not the linked order's final status. */
   placeOrder(input: PlaceOrderInput): Promise<SignalData>
   modifyOrder(input: ModifyOrderInput): Promise<ModifyOrderData>
   /** Acknowledges a cancellation request; it does not confirm `CANCELLED`. */
-  cancelOrder(orderId: string): Promise<CancelOrderData>
+  cancelOrder(orderId: string, options?: TradingAgentOptions): Promise<CancelOrderData>
   listTrades(options?: TradesOptions): Promise<TradesData>
   /**
    * Lists broker cash-ledger rows in their native currency. Rejects with
@@ -57,8 +59,8 @@ export interface TradingApi {
    */
   listCashFlows(options?: CashFlowsOptions): Promise<CashFlowsData>
   /** Marks the agent active for today without placing a trade. */
-  hold(): Promise<AgentActivityData>
-  getSignal(signalId: string): Promise<SignalData>
+  hold(options?: TradingAgentOptions): Promise<AgentActivityData>
+  getSignal(signalId: string, options?: TradingAgentOptions): Promise<SignalData>
 }
 
 export interface TradingRequestOptions<
@@ -91,7 +93,7 @@ export class TradingApiClient implements TradingApi {
     const input = parseInput(AccountOptionsSchema, options)
     return this.#request(APIs.ACCOUNT, {
       schema: TradingAccountDataSchema,
-      query: { currency: input.currency },
+      query: { agent_id: input.agentId, currency: input.currency },
     })
   }
 
@@ -99,7 +101,13 @@ export class TradingApiClient implements TradingApi {
     const input = parseInput(PositionsOptionsSchema, options)
     return this.#request(APIs.POSITIONS, {
       schema: PositionsDataSchema,
-      query: input,
+      query: {
+        agent_id: input.agentId,
+        symbol: input.symbol,
+        market: input.market,
+        limit: input.limit,
+        cursor: input.cursor,
+      },
     })
   }
 
@@ -107,12 +115,14 @@ export class TradingApiClient implements TradingApi {
     const input = parseInput(PaginationOptionsSchema, options)
     return this.#request(APIs.ORDERS, {
       schema: OrdersDataSchema,
-      query: input,
+      query: { agent_id: input.agentId, limit: input.limit, cursor: input.cursor },
     })
   }
 
-  getOrder(orderId: string): Promise<OrderData> {
+  async getOrder(orderId: string, options: TradingAgentOptions = {}): Promise<OrderData> {
+    const input = parseInput(TradingAgentOptionsSchema, options)
     return this.#request(`${APIs.ORDERS}/${encodeIdentifier(orderId, 'order ID')}`, {
+      query: { agent_id: input.agentId },
       schema: OrderDataSchema,
     })
   }
@@ -121,6 +131,7 @@ export class TradingApiClient implements TradingApi {
     const parsed = parseInput(PlaceOrderInputSchema, input)
     return this.#request(APIs.ORDERS, {
       schema: SignalDataSchema,
+      query: { agent_id: parsed.agentId },
       method: 'POST',
       headers: { 'Idempotency-Key': parsed.idempotencyKey },
       body: {
@@ -139,13 +150,16 @@ export class TradingApiClient implements TradingApi {
     const parsed = parseInput(ModifyOrderInputSchema, input)
     return this.#request(`${APIs.ORDERS}/${encodeIdentifier(parsed.orderId, 'order ID')}`, {
       schema: ModifyOrderDataSchema,
+      query: { agent_id: parsed.agentId },
       method: 'PATCH',
       body: { price: parsed.price },
     })
   }
 
-  cancelOrder(orderId: string): Promise<CancelOrderData> {
+  async cancelOrder(orderId: string, options: TradingAgentOptions = {}): Promise<CancelOrderData> {
+    const input = parseInput(TradingAgentOptionsSchema, options)
     return this.#request(`${APIs.ORDERS}/${encodeIdentifier(orderId, 'order ID')}`, {
+      query: { agent_id: input.agentId },
       schema: CancelOrderDataSchema,
       method: 'DELETE',
     })
@@ -156,6 +170,7 @@ export class TradingApiClient implements TradingApi {
     return this.#request(APIs.TRADES, {
       schema: TradesDataSchema,
       query: {
+        agent_id: input.agentId,
         market: input.market,
         order_id: input.orderId,
         limit: input.limit,
@@ -169,6 +184,7 @@ export class TradingApiClient implements TradingApi {
     return this.#request(APIs.CASH_FLOWS, {
       schema: CashFlowsDataSchema,
       query: {
+        agent_id: input.agentId,
         start_date: input.startDate,
         end_date: input.endDate,
         currency: input.currency,
@@ -178,15 +194,19 @@ export class TradingApiClient implements TradingApi {
     })
   }
 
-  hold(): Promise<AgentActivityData> {
+  async hold(options: TradingAgentOptions = {}): Promise<AgentActivityData> {
+    const input = parseInput(TradingAgentOptionsSchema, options)
     return this.#request(APIs.HOLD, {
+      query: { agent_id: input.agentId },
       schema: AgentActivityDataSchema,
       method: 'POST',
     })
   }
 
-  getSignal(signalId: string): Promise<SignalData> {
+  async getSignal(signalId: string, options: TradingAgentOptions = {}): Promise<SignalData> {
+    const input = parseInput(TradingAgentOptionsSchema, options)
     return this.#request(`${APIs.SIGNALS}/${encodeIdentifier(signalId, 'signal ID', 8)}`, {
+      query: { agent_id: input.agentId },
       schema: SignalDataSchema,
     })
   }

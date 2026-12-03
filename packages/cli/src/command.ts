@@ -154,8 +154,15 @@ function createMainCommand(
             }
             const apiKey = await runtime.getApiKey()
             if (!apiKey) return { ...status, authenticated: false }
-            const verification = await runtime.createClient(apiKey).user.verify()
-            return { ...status, authenticated: verification.valid }
+            const verification = await runtime
+              .createClient(apiKey)
+              .user.verify({ activateAgent: false })
+            return {
+              ...status,
+              authenticated: verification.valid,
+              message: verification.message,
+              ...(verification.trading_access && { trading_access: verification.trading_access }),
+            }
           }),
       }),
       'self-update': defineCommand({

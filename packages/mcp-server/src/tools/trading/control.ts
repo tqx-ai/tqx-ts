@@ -17,9 +17,13 @@ export function registerControl(server: McpServer, context: TradingToolContext):
       oauthScopes: [operations.hold.scope],
       idempotent: true,
       description:
-        'Mark the authorized agent active for today with action hold. Does not place or confirm an order. Changes agent activity; requires trade:read and a fresh token exchange. Uses the server activity_date, not the client date.',
+        'Mark the selected trading account active for today with action hold. Requires trade:read and a fresh token exchange. Uses the server activity_date. With all-account authorization, pass request.agentId.',
     },
-    async (_request, auth) =>
-      result('trading.control', await context.gateway.call(auth, 'hold'), context.now),
+    async (request, auth) =>
+      result(
+        'trading.control',
+        await context.gateway.call(auth, 'hold', { agentId: request.agentId }),
+        context.now,
+      ),
   )
 }

@@ -30,6 +30,43 @@ insufficient scopes retain the SDK's HTTP `403` step-up challenge. Actual mobile
 login and inline OAuth UI behavior need real-client verification after deployment.
 See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/build/auth/).
 
+## Connect a client
+
+Replace `<TQX_WEB_BASE_URL>` with your TQX site URL and `<TQX_MCP_RESOURCE_URL>`
+with your full MCP server URL. Paste the prompt into the client you want to connect.
+
+```text
+请在当前客户端直接帮我连接 TQX MCP。连接名称用 tqx，传输用 Streamable HTTP，用 TQX 账号在浏览器里完成 OAuth，无需 API Key。
+
+<TQX_MCP_RESOURCE_URL>
+
+如果需要查询当前客户端的接入方式，可以读取下面的设置文档。读不到时，请使用上面的连接信息和客户端自带的 MCP 设置或命令继续。
+
+<TQX_WEB_BASE_URL>/mcp/setup.md
+
+请先复用现有连接，或用客户端支持的方式配置并发起 OAuth。优先让客户端直接打开本地浏览器完成授权（不要禁用自动打开浏览器）；如果同时输出了本次登录的授权链接，也一并附上作兜底。保持本次登录等待回调，让我点击「已授权」或回复「已授权」，随后验证连接。注意工具发现是公开的，未完成 OAuth 前显示已连接或能列出工具不代表已授权，仍需完成授权并调用工具验证。
+
+如果当前会话无法代为配置，请用一句话说明卡在哪，只给我当前需要做的一步。优先告诉我在界面里点哪里。只有这一步必须用终端时，才给一条可直接运行的命令，等我完成后再继续。
+```
+
+The [source guide](src/assets/mcp/setup.md) links to the client-specific instructions.
+The served guides use `TQX_MCP_RESOURCE_URL` as the connection URL.
+
+### Migrate from the TQX CLI
+
+TQX MCP provides the Research and Trading capabilities available through the TQX CLI.
+After verifying the MCP connection and migrating any scripts and jobs that still use
+the CLI, you can optionally remove it. Use the original package manager and installation
+prefix.
+
+| Installation              | Removal                                                          |
+| ------------------------- | ---------------------------------------------------------------- |
+| npm (global)              | `npm uninstall --global @tqx-ai/cli`                             |
+| pnpm (global)             | `pnpm remove --global @tqx-ai/cli`                               |
+| Bun (global)              | `bun remove --global @tqx-ai/cli`                                |
+| Yarn Classic (global)     | `yarn global remove @tqx-ai/cli`                                 |
+| Standalone release binary | Remove the identified TQX binary from PATH (`tqx` or `tqx.exe`). |
+
 ## OAuth configuration
 
 Configure these runtime values before starting the server. They are not SDK/CLI
@@ -266,12 +303,26 @@ update their tool references and allowlists; the old names are no longer registe
 
 | Tool                    | Request discriminator                             | Scope                                                     |
 | ----------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| `tqx_trading_access`    | empty `request` object                            | authenticated MCP session                                 |
 | `tqx_trading_snapshot`  | `sections`: account, positions (defaults to both) | `trade:read`                                              |
 | `tqx_trading_activity`  | `type`: orders, trades, cash_flows                | `trade:read`                                              |
 | `tqx_trading_lookup`    | `type`: order, signal; exact `id`                 | order: `trade:read`; signal: `order:write`                |
 | `tqx_trading_order`     | `action`: place, modify, cancel                   | `order:write`                                             |
 | `tqx_trading_control`   | `action`: hold                                    | `trade:read`                                              |
 | `tqx_submit_bug_report` | `title`, `description`, optional `idempotencyKey` | authenticated MCP session; no user scope or Agent binding |
+
+Account-specific Trading tools accept `request.agentId`. With **All trading
+accounts** authorization, pass the target AI account's Agent ID on each call. A
+single-account authorization defaults to its bound Agent. An explicit Agent
+must match that binding.
+
+Call `tqx_trading_access` with `{"request": {}}` before selecting an Agent ID. Its `data`
+reports `account_scope`, granted trading scopes, `account_count`, and the
+currently accessible `agent_ids`. A null count and list indicate that the
+account lookup failed. Account state can still limit individual operations.
+The tool reports scopes from the authenticated MCP session and checks account availability on each
+call. It uses a cached Trading token with `trade:read` or `ranking:read` when granted. An
+`order:write`-only grant requires a fresh exchange to preserve its account authorization.
 
 Trading and bug-report tools take a required `request` object. Use `tools/list` for the complete
 current schema. Example `params` for a read:
@@ -335,9 +386,9 @@ always perform a fresh exchange and never populate or reuse the read cache. Sign
 A rejected read token is evicted and refreshed at most once; writes are not
 retried. No Redis, database or disk cache is used.
 
-Gateway calls have a ten-second timeout and a global concurrency limit of 100,
-with at most four active calls per user/agent/client tuple. All limits are per
-process, not distributed quotas. Write audit events go to the injected sink
+Gateway calls have a ten-second timeout. Each process allows up to 100 active
+calls overall, 12 per user and OAuth client across accounts, and 4 per account
+for that user and client. Write audit events go to the injected sink
 (default: structured server console) and omit tokens and free-form rationale.
 They include `signalId` from validated rejection/timeout payloads and both
 `orderId` and `newOrderId` when a modify operation creates a replacement order.
@@ -345,8 +396,8 @@ They include `signalId` from validated rejection/timeout payloads and both
 shuts down; cache expiration uses lazy cleanup, without a background timer.
 
 Embedding hosts may configure `createApp({ trading: ... })` with `maxEntries`
-(default 1000), `maxPending` (100), `maxConcurrent` (100), and `maxPerPrincipal`
-(4). `exchangeTimeoutMs` (5000) controls both the exchange HTTP request and the
+(default 1000), `maxPending` (100), `maxConcurrent` (100), `maxPerUser` (12), and
+`maxPerPrincipal` (4). `exchangeTimeoutMs` (5000) controls both the exchange HTTP request and the
 provider wait, including injected exchanges. `gatewayTimeoutMs` (10000) controls
 only trading HTTP requests; the two timeout budgets are independent.
 
@@ -616,7 +667,7 @@ Discovery advertises all six TQX scopes, matching the API key permission groups:
 `research:read`, `research:write`, `research:run`, `trade:read`, `order:write`, and
 `ranking:read`. Clients that use the advertised list as their initial scope set
 will request all six; clients can explicitly request a subset. Consent involving
-`trade:read`, `order:write`, or `ranking:read` requires an Agent selection in tqx-web. Existing
+`trade:read`, `order:write`, or `ranking:read` requires selecting a single Agent or **All trading accounts** in tqx-web. Existing
 transactions and tokens retain their scopes; start a new authorization to request
 additional permissions. `tqx_ping` itself has no additional business scope requirement
 beyond a valid MCP token. Business tools are enabled separately through the Research and Trading configurations above.
@@ -674,5 +725,5 @@ Run the workspace checks from the workspace root:
 
 ```bash
 bun run test:unit packages/mcp-server/test
-bun run test
+bun run check-all
 ```

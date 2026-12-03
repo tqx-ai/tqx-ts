@@ -8,6 +8,7 @@ import { readClientCapabilities } from './utils/client-capabilities'
 import { readClientDistribution } from './utils/client-distribution'
 import { serverIcons } from './utils/icons'
 import { registerPingTool } from './tools/ping'
+import { registerAccess } from './tools/trading/access'
 import { registerSnapshot } from './tools/trading/snapshot'
 import { registerActivity } from './tools/trading/activity'
 import { registerLookup } from './tools/trading/lookup'
@@ -91,6 +92,7 @@ export function createServer(
       gateway: options.gateway,
       now: options.now ?? Date.now,
     }
+    registerAccess(server, tools)
     registerSnapshot(server, tools)
     registerActivity(server, tools)
     registerLookup(server, tools)

@@ -91,6 +91,11 @@ tqx status --json
 ```
 
 A successful response contains `status`, `service`, `backend_version` and `authenticated`.
+When the CLI verifies a key, `message` contains the backend's verification message. If
+`trading_access` is present, `account_scope` gives the key's scope (`none`, `single`, or
+`all`), `scopes` gives its trading permissions, and `account_count` and `agent_ids` give
+the number and IDs of currently usable accounts. A null count means the account lookup
+failed. An absent `trading_access` means account access was not reported.
 
 CLI login currently only accepts command line parameters and may enter shell history. Do not instruct the user to run it. When the user explicitly provides the API key in the current conversation, the agent can use it directly for login from its own execution context. Do not echo the complete key in this or a later reply, or write it to source code, the repository, or unnecessary logs. Prefer `tqx login` so the key is saved to the CLI credential store and stays usable across later sessions and terminal restarts:
 

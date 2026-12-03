@@ -794,7 +794,7 @@ src/research/
 - 保留白名单、输入输出校验、权限、分页、超时、大小限制及 token 隔离；不提供任意 URL 代理。
 - 不暴露 tqx_data / tqx-data、行情、财务、K 线或交易能力；不改 CLI / SDK。
 - 实现时测试关键请求映射、权限、输入输出校验、分页、异步终态、revision 冲突和幂等重试；不为 Markdown 工作流另建解释器或测试框架。
-- 文档执行 bun fmt 并审阅差异；交付前通过 bun run format:check、bun run docs:check 和 bun run test。
+- 文档执行 bun fmt 并审阅差异；交付前通过 bun run format:check、bun run docs:check 和 bun run check-all。
 
 ## 参数调优 action
 

@@ -10,6 +10,7 @@
   "scripts": {
     "bump-version": "lerna version --no-git-tag-version && bun scripts/sync-plugin-version.ts",
     "build": "bun run --env-file=.env --env-file=.env.prod --filter '@tqx-ai/*' build && bun run plugin:claude:build && bun run plugin:antigravity:build && bun run plugin:chatgpt:build",
+    "check-all": "bun run docs:check && bun run skills:size:check && bun run format:check && bun run lint && bun run typecheck && bun run test:unit && bun run build && bun run test:smoke",
     "dev": "bun run --env-file=.env --env-file=.env.dev tsdown --workspace --out-dir output --watch",
     "docs:check": "bun scripts/sync-install-docs.ts --check && bun scripts/sync-research-docs.ts --check",
     "docs:sync": "bun scripts/sync-install-docs.ts && bun scripts/sync-research-docs.ts",
@@ -25,13 +26,13 @@
     "plugin:claude:check": "bun scripts/check-claude-plugin.ts",
     "publish:cli": "bun run build && bun publish --cwd packages/cli --access public --tag latest",
     "publish:sdk": "bun run build && bun publish --cwd packages/sdk --access public --tag latest",
-    "release:check": "bun run release:preflight && bun run test && bun run pack:check",
+    "release:check": "bun run release:preflight && bun run check-all && bun run pack:check",
     "release:preflight": "bun --env-file=.env --env-file=.env.prod scripts/release-preflight.ts",
+    "skills:size:check": "bun scripts/check-skill-size.ts",
     "typecheck": "bun check && bun check --project packages/mcp-server/scripts/tsconfig.json && bun run --cwd packages/mcp-server typecheck:ui",
     "test:unit": "vitest run",
     "test:smoke": "bun scripts/smoke.ts",
-    "test:package": "bun scripts/package-smoke.ts",
-    "test": "bun run docs:check && bun run format:check && bun run lint && bun run typecheck && bun run test:unit && bun run build && bun run test:smoke"
+    "test:package": "bun scripts/package-smoke.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

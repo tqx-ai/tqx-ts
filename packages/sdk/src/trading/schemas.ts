@@ -240,16 +240,25 @@ export const AgentActivityDataSchema = v.looseObject({
   newly_marked: v.boolean(),
 })
 
+const tradingAgentFields = {
+  agentId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64), v.regex(/^\S+$/))),
+}
+
+export const TradingAgentOptionsSchema = v.strictObject(tradingAgentFields)
+
 export const PaginationOptionsSchema = v.strictObject({
+  ...tradingAgentFields,
   limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
   cursor: v.optional(v.pipe(v.string(), v.maxLength(512))),
 })
 
 export const AccountOptionsSchema = v.strictObject({
+  ...tradingAgentFields,
   currency: v.optional(v.picklist(['HKD', 'USD'])),
 })
 
 export const PositionsOptionsSchema = v.strictObject({
+  ...tradingAgentFields,
   symbol: v.optional(v.pipe(v.string(), v.minLength(3), v.maxLength(32))),
   market: v.optional(MarketSchema),
   limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
@@ -257,6 +266,7 @@ export const PositionsOptionsSchema = v.strictObject({
 })
 
 export const TradesOptionsSchema = v.strictObject({
+  ...tradingAgentFields,
   market: v.optional(MarketSchema),
   orderId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
   limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
@@ -269,6 +279,7 @@ const isoDateString = v.pipe(
 )
 
 export const CashFlowsOptionsSchema = v.strictObject({
+  ...tradingAgentFields,
   startDate: v.optional(isoDateString),
   endDate: v.optional(isoDateString),
   currency: v.optional(v.pipe(v.string(), v.regex(/^[A-Z]{3}$/, 'Expected a currency code'))),
@@ -278,6 +289,7 @@ export const CashFlowsOptionsSchema = v.strictObject({
 
 export const PlaceOrderInputSchema = v.pipe(
   v.strictObject({
+    ...tradingAgentFields,
     symbol: v.pipe(
       v.string(),
       v.transform((value) => value.trim().toUpperCase()),
@@ -314,6 +326,7 @@ export const PlaceOrderInputSchema = v.pipe(
 )
 
 export const ModifyOrderInputSchema = v.strictObject({
+  ...tradingAgentFields,
   orderId: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
   price: positiveDecimalString,
 })
@@ -333,6 +346,7 @@ export type CashFlowData = v.InferOutput<typeof CashFlowDataSchema>
 export type CashFlowsData = v.InferOutput<typeof CashFlowsDataSchema>
 export type AgentActivityData = v.InferOutput<typeof AgentActivityDataSchema>
 export type CashFlowCategory = v.InferOutput<typeof CashFlowCategorySchema>
+export type TradingAgentOptions = v.InferInput<typeof TradingAgentOptionsSchema>
 export type AccountOptions = v.InferInput<typeof AccountOptionsSchema>
 export type PositionsOptions = v.InferInput<typeof PositionsOptionsSchema>
 export type PaginationOptions = v.InferInput<typeof PaginationOptionsSchema>

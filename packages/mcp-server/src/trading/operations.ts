@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import APIs from '../config/APIs'
 import * as schemas from './schemas'
 
-export type TradingScope = 'trade:read' | 'order:write' | 'ranking:read'
+export type TradingScope = (typeof schemas.tradingScopes)[number]
 const operation = <T extends v.GenericSchema>(
   path: string,
   schema: T,
@@ -18,6 +18,14 @@ const operation = <T extends v.GenericSchema>(
   write: method !== 'GET',
 })
 export const operations = {
+  access: {
+    domain: 'trading' as const,
+    path: APIs.AUTH_VERIFY,
+    schema: schemas.accessResponse,
+    method: 'GET' as const,
+    scope: undefined,
+    write: false as const,
+  },
   account: operation(APIs.ACCOUNT, schemas.accountResponse),
   positions: operation(APIs.POSITIONS, schemas.positionsResponse),
   orders: operation(APIs.ORDERS, schemas.ordersResponse),
