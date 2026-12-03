@@ -88,6 +88,52 @@ describe('MCP server', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ status: 'ok' })
   })
+
+  it('serves public Markdown setup guides with the configured MCP resource URL', async () => {
+    const app = createApp({
+      config: { ...testConfig, webBaseUrl: 'https://web.example.test' },
+      verifier: {
+        verifyAccessToken: () => {
+          throw new Error('Public setup documentation should not authenticate')
+        },
+      },
+    })
+    const base = 'http://127.0.0.1/mcp/'
+    const readGuide = (path: string, method = 'GET') =>
+      app.request(new URL(path, base), { method, headers: { Host: '127.0.0.1' } })
+    const response = await readGuide('setup.md')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
+    expect(response.headers.has('WWW-Authenticate')).toBe(false)
+    const index = await response.text()
+    expect(index).toContain(testConfig.resourceUrl)
+    expect(index).not.toContain('https://web.example.test/mcp')
+
+    const links = Array.from(index.matchAll(/\]\((\.\/setup\/[^)]+\.md)\)/g), (match) => match[1]!)
+    expect(links).toEqual([
+      './setup/codex.md',
+      './setup/claude-code.md',
+      './setup/claude-desktop.md',
+      './setup/generic.md',
+    ])
+    await Promise.all(
+      links.map(async (link) => {
+        const guide = await readGuide(link)
+        expect(guide.status).toBe(200)
+        expect(guide.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
+        const body = await guide.text()
+        expect(body).toContain(testConfig.resourceUrl)
+        expect(body).not.toMatch(/\{\{MCP_/)
+      }),
+    )
+
+    const head = await readGuide('setup.md', 'HEAD')
+    expect(head.status).toBe(200)
+    expect(await head.text()).toBe('')
+    expect((await readGuide('setup')).status).toBe(404)
+    expect((await readGuide('setup/unknown.md')).status).toBe(404)
+    expect((await readGuide('setup.md', 'POST')).status).toBe(404)
+  })
 })
 
 describe.each<ProtocolVersion>(['2025-11-25', '2026-07-28'])('MCP %s', (protocolVersion) => {

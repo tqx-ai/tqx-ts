@@ -30,6 +30,13 @@ insufficient scopes retain the SDK's HTTP `403` step-up challenge. Actual mobile
 login and inline OAuth UI behavior need real-client verification after deployment.
 See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/build/auth/).
 
+## Connect a client
+
+Open `<TQX_WEB_BASE_URL>/mcp/setup.md` or ask your client to read it and connect
+TQX MCP using its native OAuth flow. No API key or TQX CLI installation is required.
+The [source guide](src/assets/mcp/setup.md) links to the client-specific instructions.
+The served guides use `TQX_MCP_RESOURCE_URL` as the connection URL.
+
 ## OAuth configuration
 
 Configure these runtime values before starting the server. They are not SDK/CLI
