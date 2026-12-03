@@ -19,6 +19,9 @@ it('synchronizes bundle headers and marketplace MCP configuration on version bum
       join(temporaryDirectory, 'plugins/agent-plugin'),
       { recursive: true },
     )
+    cpSync(resolve(root, 'plugins/dsh-plugin'), join(temporaryDirectory, 'plugins/dsh-plugin'), {
+      recursive: true,
+    })
     cpSync(resolve(root, '.claude-plugin'), join(temporaryDirectory, '.claude-plugin'), {
       recursive: true,
     })
@@ -47,6 +50,7 @@ it('synchronizes bundle headers and marketplace MCP configuration on version bum
     })
     expect(marketplace.version).toBe(manifest.version)
     expect(marketplace.mcpServers.tqx).toEqual({ ...server, type: 'http' })
+    expect(read('plugins/dsh-plugin/package.json').version).toBe('1.2.3-beta.1')
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true })
   }

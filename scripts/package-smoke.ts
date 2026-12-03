@@ -6,15 +6,19 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const sdkDirectory = resolve(root, 'packages/sdk')
 const cliDirectory = resolve(root, 'packages/cli')
+const dshDirectory = resolve(root, 'dist/dsh-plugin')
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'tqx-package-smoke-'))
 const sdkInstallDirectory = resolve(temporaryDirectory, 'sdk-install')
 const cliInstallDirectory = resolve(temporaryDirectory, 'cli-install')
+const dshInstallDirectory = resolve(temporaryDirectory, 'dsh-install')
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
 const sdkPackageJson = readJson(resolve(sdkDirectory, 'package.json'))
 const cliPackageJson = readJson(resolve(cliDirectory, 'package.json'))
+const dshPackageJson = readJson(resolve(dshDirectory, 'package.json'))
 const sdkTarball = resolve(temporaryDirectory, `tqx-ai-sdk-${sdkPackageJson.version}.tgz`)
 const cliTarball = resolve(temporaryDirectory, `tqx-ai-cli-${cliPackageJson.version}.tgz`)
+const dshTarball = resolve(temporaryDirectory, `tqx-ai-dsh-plugin-${dshPackageJson.version}.tgz`)
 
 try {
   run(
@@ -29,9 +33,16 @@ try {
     ['pm', 'pack', '--destination', temporaryDirectory, '--quiet'],
     cliDirectory,
   )
+  run(
+    'Pack DSH plugin',
+    process.execPath,
+    ['pm', 'pack', '--destination', temporaryDirectory, '--quiet'],
+    dshDirectory,
+  )
 
   mkdirSync(sdkInstallDirectory, { recursive: true })
   mkdirSync(cliInstallDirectory, { recursive: true })
+  mkdirSync(dshInstallDirectory, { recursive: true })
   writeFileSync(
     resolve(sdkInstallDirectory, 'package.json'),
     JSON.stringify({ name: 'tqx-sdk-package-smoke', private: true }, null, 2),
@@ -39,6 +50,10 @@ try {
   writeFileSync(
     resolve(cliInstallDirectory, 'package.json'),
     JSON.stringify({ name: 'tqx-cli-package-smoke', private: true }, null, 2),
+  )
+  writeFileSync(
+    resolve(dshInstallDirectory, 'package.json'),
+    JSON.stringify({ name: 'tqx-dsh-package-smoke', private: true }, null, 2),
   )
   run(
     'Install packed SDK with npm',
@@ -51,6 +66,12 @@ try {
     npm,
     ['install', '--ignore-scripts', '--no-audit', '--no-fund', cliTarball],
     cliInstallDirectory,
+  )
+  run(
+    'Install packed DSH plugin with npm',
+    npm,
+    ['install', '--ignore-scripts', '--no-audit', '--no-fund', dshTarball],
+    dshInstallDirectory,
   )
 
   const installedCliPackageJson = readJson(
@@ -66,12 +87,15 @@ try {
   }
   process.stdout.write('ok - Packed CLI installs without @tqx-ai/sdk\n')
 
-  for (const packageName of ['sdk', 'cli']) {
-    const installDirectory = packageName === 'sdk' ? sdkInstallDirectory : cliInstallDirectory
+  for (const [packageName, installDirectory] of [
+    ['sdk', sdkInstallDirectory],
+    ['cli', cliInstallDirectory],
+    ['dsh-plugin', dshInstallDirectory],
+  ] as const) {
     const licensePath = resolve(installDirectory, `node_modules/@tqx-ai/${packageName}/LICENSE`)
     if (!existsSync(licensePath)) throw new Error(`Packed ${packageName} is missing LICENSE`)
   }
-  process.stdout.write('ok - Packed SDK and CLI include LICENSE\n')
+  process.stdout.write('ok - Packed SDK, CLI, and DSH plugin include LICENSE\n')
 
   run(
     'Installed Node ESM SDK import',
@@ -95,6 +119,26 @@ try {
     [resolve(cliInstallDirectory, 'node_modules/@tqx-ai/cli/dist/index.mjs'), '-V'],
     cliInstallDirectory,
     cliPackageJson.version,
+  )
+  run(
+    'Installed Node ESM DSH plugin exports and skills',
+    'node',
+    [
+      '--input-type=module',
+      '--eval',
+      [
+        "import { createRequire } from 'node:module'",
+        'const req = createRequire(import.meta.url)',
+        "for (const spec of ['@tqx-ai/dsh-plugin', '@tqx-ai/dsh-plugin/package.json', '@tqx-ai/dsh-plugin/icon', '@tqx-ai/dsh-plugin/locale/en.json', '@tqx-ai/dsh-plugin/locale/zh-HK.json']) req.resolve(spec)",
+        "const mod = await import('@tqx-ai/dsh-plugin')",
+        'let factory',
+        'mod.apply({ skills: { registerProvider(fn) { factory = fn } } })',
+        'const listed = await factory().list({})',
+        "const names = listed.candidates.map((c) => c.name).join(',')",
+        "if (!listed.complete || names !== 'tqx-data,tqx-dsh-setup,tqx-research,tqx-trading') process.exit(1)",
+      ].join('; '),
+    ],
+    dshInstallDirectory,
   )
 } finally {
   rmSync(temporaryDirectory, { force: true, recursive: true })

@@ -93,16 +93,26 @@ jobs:
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          mkdir -p release-npm-sdk release-artifacts
+          mkdir -p release-npm-sdk release-npm-dsh release-artifacts
           bun pm pack --cwd packages/sdk --destination "$GITHUB_WORKSPACE/release-npm-sdk" --quiet
           bun pm pack --cwd packages/cli --destination "$GITHUB_WORKSPACE/release-artifacts" --quiet
           mv "release-artifacts/tqx-ai-cli-${version}.tgz" "release-artifacts/tqx-cli-${version}.tgz"
+          # The DSH bundle is staged, not packed in place: its shared TQX skills are
+          # copied from plugins/agent-plugin by scripts/build-dsh-plugin.ts.
+          bun pm pack --cwd dist/dsh-plugin --destination "$GITHUB_WORKSPACE/release-npm-dsh" --quiet
 
       - name: Upload SDK tarball for npm publishing
         uses: actions/upload-artifact@v7.0.1
         with:
           name: release-npm-sdk
           path: release-npm-sdk/*.tgz
+          if-no-files-found: error
+
+      - name: Upload DeepSeek Harness bundle tarball for npm publishing
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-npm-dsh
+          path: release-npm-dsh/*.tgz
           if-no-files-found: error
 
       - name: Stage plugin ZIPs
@@ -385,6 +395,12 @@ jobs:
           name: release-npm-sdk
           path: release-npm-sdk
 
+      - name: Download DeepSeek Harness bundle tarball for npm publishing
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: release-npm-dsh
+          path: release-npm-dsh
+
       - name: Resolve release metadata
         shell: bash
         run: |
@@ -538,6 +554,17 @@ jobs:
             echo "@tqx-ai/cli@${VERSION} is already published"
           else
             args=("$GITHUB_WORKSPACE/release-assets/tqx-cli-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
+            [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
+            npm publish "${args[@]}"
+          fi
+
+      - name: Publish DeepSeek Harness bundle to npm
+        shell: bash
+        run: |
+          if npm view "@tqx-ai/dsh-plugin@${VERSION}" version > /dev/null 2>&1; then
+            echo "@tqx-ai/dsh-plugin@${VERSION} is already published"
+          else
+            args=("$GITHUB_WORKSPACE/release-npm-dsh/tqx-ai-dsh-plugin-${VERSION}.tgz" --access public --tag "$NPM_TAG" --provenance)
             [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
             npm publish "${args[@]}"
           fi

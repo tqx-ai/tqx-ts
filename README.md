@@ -222,6 +222,25 @@ In ChatGPT Work, use **Customize** → **Plugins** → **Add plugin** to upload
 GitHub Releases include `tqx-claude-v<version>.zip`,
 `tqx-antigravity-v<version>.zip`, and `tqx-chatgpt-v<version>.zip`.
 
+### DeepSeek Harness
+
+[DeepSeek Harness](https://github.com/tqx-ai/tqx-ts/tree/main/plugins/dsh-plugin)
+uses a different plugin format: a bundle composed through Cordis patch rows. The
+`@tqx-ai/dsh-plugin` package connects the TQX MCP server and ships the TQX skills
+inside the package; `tqx-data`, `tqx-research`, and `tqx-trading` are copied from
+the Agent Plugin at build time rather than stored twice.
+
+```bash
+bun run plugin:dsh:build   # stage dist/dsh-plugin
+bun run plugin:dsh:check
+```
+
+Install it in DeepSeek Harness with **Plugins** > **Add plugin**, then store the
+TQX bearer token as the `TQX_MCP_ACCESS_TOKEN` credential reference. DSH's MCP
+client has no interactive OAuth flow, so the bundle waits for that credential
+instead of starting authorization; [`tqx-dsh-setup`](./plugins/dsh-plugin/skills/tqx-dsh-setup/SKILL.md)
+explains the diagnosis order.
+
 ## License
 
 Licensed under the [GNU General Public License v3.0](./LICENSE).

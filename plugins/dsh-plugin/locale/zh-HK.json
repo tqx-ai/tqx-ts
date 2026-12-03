@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "TQX DeepSeek Harness 外掛",
+    "description": "連接 TQX MCP 伺服器，並在套件內直接提供 TQX 技能。MCP 行連接 https://www.tqx.ai/mcp，使用憑證參照 TQX_MCP_ACCESS_TOKEN 中的 bearer token；該憑證未設定時，連線會進入等待狀態，不會令啟動失敗。技能行從套件內的 skills 目錄註冊 tqx-dsh-setup、tqx-trading、tqx-data、tqx-research，不會向你的技能目錄複製任何檔案。停用外掛會同時移除這兩行，以及名為 mcp__tqx__* 的 MCP 工具。",
+    "detail": "docs/DETAIL.zh-HK.md"
+  }
+}
