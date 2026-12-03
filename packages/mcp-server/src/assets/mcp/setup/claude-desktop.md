@@ -7,7 +7,7 @@
 4. Enable the TQX connector in the conversation and verify it.
 
 For Team and Enterprise workspaces, the workspace owner must first add the
-connector for the organization. In the regular Claude chat, provide these manual
-steps if the current conversation cannot access connector settings.
+connector for the organization. If the current conversation cannot access connector
+settings, guide the user one step at a time from the list above.
 
-[Verification and CLI migration](../setup.md#authorize-and-verify) · [Claude custom connector docs](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+[Verification](../setup.md#authorize-and-verify) · [Claude custom connector docs](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)

@@ -8,4 +8,4 @@ When the client starts authorization, sign in to TQX and approve the requested a
 If the client only supports local stdio or requires a manually supplied API key for
 remote connections, use a client with native Streamable HTTP and OAuth support.
 
-[Verification and CLI migration](../setup.md#authorize-and-verify)
+[Verification](../setup.md#authorize-and-verify)
