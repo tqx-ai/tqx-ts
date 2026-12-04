@@ -15,8 +15,41 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+interface SkillSummary {
+  name: string
+  description: string
+  invocation: { modelInvocable: boolean; userInvocable: boolean }
+  provider: string
+  source: 'bundled'
+  resourceBase: { kind: 'directory'; path: string }
+}
+
+interface SkillCandidate extends SkillSummary {
+  rank: number
+  locator: string
+}
+
+interface SkillDefinition extends SkillSummary {
+  content: string
+  metadata: Record<string, string>
+}
+
+export interface SkillProvider {
+  name: string
+  list(options?: { signal?: AbortSignal }): Promise<{
+    candidates: SkillCandidate[]
+    complete: boolean
+  }>
+  get(candidate: SkillCandidate): Promise<SkillDefinition | undefined>
+}
+
+interface PluginContext {
+  skills: { registerProvider(factory: () => SkillProvider): void }
+}
+
 /** Origin bucket for a packaged skill; the same value dsh-skill uses for bundled roots. */
 const BUNDLED_SKILL_RANK = 600
+const SKILL_PROVIDER_NAME = 'tqx-bundle'
 
 /** Cordis plugin identity. */
 export const name = 'tqx-skills'
@@ -30,12 +63,12 @@ export const inject = ['skills']
  * @param raw - the file contents.
  * @returns the frontmatter fields and the body after the closing delimiter.
  */
-function parseSkillDocument(raw) {
+function parseSkillDocument(raw: string): { fields: Map<string, string>; body: string } {
   const normalized = raw.replace(/\r\n/g, '\n')
   if (!normalized.startsWith('---\n')) throw new Error('missing YAML frontmatter')
   const close = normalized.indexOf('\n---', 3)
   if (close < 0) throw new Error('unterminated YAML frontmatter')
-  const fields = new Map()
+  const fields = new Map<string, string>()
   for (const line of normalized.slice(4, close).split('\n')) {
     const at = line.indexOf(':')
     if (at < 1) continue
@@ -55,7 +88,7 @@ function parseSkillDocument(raw) {
  * @param root - absolute skills directory.
  * @returns the directory names, sorted for a stable catalog.
  */
-async function skillDirectories(root) {
+async function skillDirectories(root: string): Promise<string[]> {
   const entries = await readdir(root, { withFileTypes: true })
   return entries
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
@@ -69,16 +102,16 @@ async function skillDirectories(root) {
  * @param skillName - directory name, which is also the skill name.
  * @returns the candidate, or undefined when the file is absent or unusable.
  */
-async function readCandidate(root, skillName) {
+async function readCandidate(root: string, skillName: string): Promise<SkillCandidate | undefined> {
   const directory = join(root, skillName)
   const locator = join(directory, 'SKILL.md')
-  let raw
+  let raw: string
   try {
     raw = await readFile(locator, 'utf8')
   } catch {
     return undefined
   }
-  let parsed
+  let parsed: ReturnType<typeof parseSkillDocument>
   try {
     parsed = parseSkillDocument(raw)
   } catch {
@@ -92,7 +125,7 @@ async function readCandidate(root, skillName) {
     name: skillName,
     description,
     invocation: { modelInvocable: true, userInvocable: true },
-    provider: name,
+    provider: SKILL_PROVIDER_NAME,
     source: 'bundled',
     rank: BUNDLED_SKILL_RANK,
     resourceBase: { kind: 'directory', path: directory.split(sep).join('/') },
@@ -104,11 +137,11 @@ async function readCandidate(root, skillName) {
  * Register the skill provider for this bundle.
  * @param ctx - the plugin context; `skills` is injected.
  */
-export function apply(ctx) {
+export function apply(ctx: PluginContext): void {
   const root = fileURLToPath(new URL('./skills/', import.meta.url))
 
   ctx.skills.registerProvider(() => ({
-    name: 'tqx-bundle',
+    name: SKILL_PROVIDER_NAME,
     async list(options) {
       const names = await skillDirectories(root)
       if (options?.signal?.aborted === true) throw options.signal.reason
@@ -120,13 +153,13 @@ export function apply(ctx) {
     },
     async get(candidate) {
       const { rank: _rank, locator: _locator, ...summary } = candidate
-      let raw
+      let raw: string
       try {
         raw = await readFile(candidate.locator, 'utf8')
       } catch {
         return undefined
       }
-      let parsed
+      let parsed: ReturnType<typeof parseSkillDocument>
       try {
         parsed = parseSkillDocument(raw)
       } catch {

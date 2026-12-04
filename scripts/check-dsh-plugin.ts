@@ -38,10 +38,6 @@ const required = [
   'icon.svg',
   'locale/en.json',
   'locale/zh-HK.json',
-  'docs/DETAIL.md',
-  'docs/DETAIL.zh-HK.md',
-  'docs/preview.svg',
-  'docs/preview.zh-HK.svg',
 ]
 for (const path of required) {
   if (files[path] === undefined) throw new Error(`The bundle is missing ${path}`)

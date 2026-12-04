@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -59,6 +60,14 @@ function rewriteSharedFile(path: string, content: Uint8Array): Uint8Array {
 export function collectDshPluginFiles(sources: DshPluginSources): PluginFiles {
   const files: PluginFiles = {}
   readTree(sources.bundleDirectory, '', files, true)
+  files['index.js'] = execFileSync('bun', [
+    'build',
+    '--no-bundle',
+    '--target=node',
+    '--format=esm',
+    resolve(sources.bundleDirectory, 'index.ts'),
+  ])
+  delete files['index.ts']
 
   const shared: PluginFiles = {}
   collectSkillFiles(sources.agentPluginDirectory, shared, 'Agent Plugin')

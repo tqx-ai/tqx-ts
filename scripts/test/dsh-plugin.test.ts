@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import type { SkillProvider } from '../../plugins/dsh-plugin/index'
 import { collectDshPluginFiles, dshPluginSources } from '../lib/dsh-plugin'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -45,18 +46,13 @@ describe('DeepSeek Harness bundle', () => {
   })
 
   it('omits source-only material from the published files', () => {
+    expect(files['index.ts']).toBeUndefined()
     expect(Object.keys(files).some((path) => path.split('/')[2] === 'tests')).toBe(false)
   })
 
   it('ships the repository LICENSE and display resources the manifest exports', () => {
     expect(Buffer.from(files.LICENSE!)).toEqual(readFileSync(sources.licenseFile))
-    for (const path of [
-      'icon.svg',
-      'locale/en.json',
-      'locale/zh-HK.json',
-      'docs/DETAIL.md',
-      'docs/DETAIL.zh-HK.md',
-    ]) {
+    for (const path of ['icon.svg', 'locale/en.json', 'locale/zh-HK.json']) {
       expect(files[path]).toBeDefined()
     }
   })
@@ -74,43 +70,9 @@ describe('DeepSeek Harness bundle', () => {
 
       const plugin = (await import(
         pathToFileURL(resolve(temporaryDirectory, 'index.js')).href
-      )) as {
-        apply: (ctx: {
-          skills: {
-            registerProvider: (
-              factory: () => {
-                list: (options?: { signal?: AbortSignal }) => Promise<{
-                  candidates: { name: string; locator: string }[]
-                  complete: boolean
-                }>
-                get: (candidate: { name: string; locator: string }) => Promise<
-                  | {
-                      content: string
-                      metadata: Record<string, string>
-                    }
-                  | undefined
-                >
-              },
-            ) => void
-          }
-        }) => void
-      }
+      )) as typeof import('../../plugins/dsh-plugin/index')
 
-      let providerFactory:
-        | (() => {
-            list: (options?: { signal?: AbortSignal }) => Promise<{
-              candidates: { name: string; locator: string }[]
-              complete: boolean
-            }>
-            get: (candidate: { name: string; locator: string }) => Promise<
-              | {
-                  content: string
-                  metadata: Record<string, string>
-                }
-              | undefined
-            >
-          })
-        | undefined
+      let providerFactory: (() => SkillProvider) | undefined
       plugin.apply({
         skills: {
           registerProvider(factory) {
@@ -129,6 +91,9 @@ describe('DeepSeek Harness bundle', () => {
         'tqx-research',
         'tqx-trading',
       ])
+      for (const candidate of listed.candidates) {
+        expect(candidate.provider).toBe(provider.name)
+      }
 
       const setupCandidate = listed.candidates.find(
         (candidate) => candidate.name === 'tqx-dsh-setup',

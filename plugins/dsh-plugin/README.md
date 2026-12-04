@@ -13,15 +13,14 @@ the package. Only what DSH needs differently lives here.
 
 ## What it contains
 
-| Path                                     | Role                                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `package.json`                           | Bundle manifest; `dsh.bundle.patch` names the patch, and `exports` publishes the locale files and icon. |
-| `cordis.patch.yml`                       | One `@deepseek-ai/dsh-mcp-client` row and one row for this package's Host plugin.                       |
-| `index.js`                               | Registers the published `skills/` on `ctx.skills`; no third-party dependency.                           |
-| `skills/tqx-dsh-setup`                   | DSH-specific setup and diagnosis: the credential reference, no OAuth flow.                              |
-| `locale/en.json`, `locale/zh-HK.json`    | Plugin Manager title, description, and detail path.                                                     |
-| `docs/DETAIL.md`, `docs/DETAIL.zh-HK.md` | Detail documents, each one feature image.                                                               |
-| `icon.svg`                               | Plugin row icon.                                                                                        |
+| Path                                  | Role                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `package.json`                        | Bundle manifest; `dsh.bundle.patch` names the patch, and `exports` publishes the locale files and icon. |
+| `cordis.patch.yml`                    | One `@deepseek-ai/dsh-mcp-client` row and one row for this package's Host plugin.                       |
+| `index.ts`                            | Registers the published `skills/` on `ctx.skills`. The build emits the Node.js ESM entry `index.js`.    |
+| `skills/tqx-dsh-setup`                | DSH-specific setup and diagnosis: the credential reference, no OAuth flow.                              |
+| `locale/en.json`, `locale/zh-HK.json` | Plugin Manager title and description; the detail page falls back to this README.                        |
+| `icon.svg`                            | Plugin row icon.                                                                                        |
 
 `tqx-data`, `tqx-research`, and `tqx-trading` are added by
 `bun run plugin:dsh:build`, which also rewrites their `tqx-setup` links to

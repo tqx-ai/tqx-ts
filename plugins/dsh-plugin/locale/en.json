@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "TQX for DeepSeek Harness",
-    "description": "Connects the TQX MCP server and ships the TQX skills inside the package. The MCP row connects to https://www.tqx.ai/mcp with a bearer token read from the TQX_MCP_ACCESS_TOKEN credential reference; while that reference is missing, the connection waits instead of failing startup. The skill row registers tqx-dsh-setup, tqx-trading, tqx-data and tqx-research from the package's skills directory, so nothing is copied into your skill roots. Disabling the bundle removes both rows and the MCP tools named mcp__tqx__*.",
-    "detail": "docs/DETAIL.md"
+    "description": "Connects the TQX MCP server and ships the TQX skills inside the package. The MCP row connects to https://www.tqx.ai/mcp with a bearer token read from the TQX_MCP_ACCESS_TOKEN credential reference; while that reference is missing, the connection waits instead of failing startup. The skill row registers tqx-dsh-setup, tqx-trading, tqx-data and tqx-research from the package's skills directory, so nothing is copied into your skill roots. Disabling the bundle removes both rows and the MCP tools named mcp__tqx__*."
   }
 }
