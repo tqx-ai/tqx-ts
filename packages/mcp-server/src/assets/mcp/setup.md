@@ -6,6 +6,7 @@
 - Sign-in: TQX account via OAuth in the browser. No API key or CLI installation required.
 - Claude plugin ZIP (same-origin, pre-configured for this server + bundled TQX skills): `{{CLAUDE_PLUGIN_URL}}`
 - Antigravity plugin ZIP: `{{ANTIGRAVITY_PLUGIN_URL}}`
+- ChatGPT plugin ZIP: `{{CHATGPT_PLUGIN_URL}}`
 
 Pick the section for the current client below and act directly—do not guess commands,
 do not ask for an API key, and do not skip OAuth.
@@ -78,6 +79,13 @@ do not ask for an API key, and do not skip OAuth.
 - In the Antigravity app, place the extracted plugin directory in `.agents/plugins/`
   at the workspace root. Connect to TQX and complete OAuth in the browser.
 - [Antigravity plugin guide](https://antigravity.google/docs/plugins.md)
+
+### ChatGPT Work
+
+- Download [tqx-chatgpt.zip]({{CHATGPT_PLUGIN_URL}}). It includes the TQX skills
+  and the MCP configuration for `{{MCP_URL}}`.
+- Open **Customize → Plugins → Add plugin**, upload the ZIP, then connect TQX
+  and complete OAuth in the browser.
 
 ### Other clients
 

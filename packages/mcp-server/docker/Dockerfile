@@ -31,7 +31,7 @@ COPY --chown=bun:bun packages/mcp-server/package.json ./package.json
 COPY --chown=bun:bun packages/mcp-server/src ./src
 COPY --chown=bun:bun LICENSE /app/LICENSE
 COPY --chown=bun:bun plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json plugins/agent-plugin/README.md /app/plugins/agent-plugin/
-COPY --chown=bun:bun plugins/agent-plugin/com.openai/assets/logo.png /app/plugins/agent-plugin/com.openai/assets/logo.png
+COPY --chown=bun:bun plugins/agent-plugin/com.openai/assets/icon.svg plugins/agent-plugin/com.openai/assets/logo.png /app/plugins/agent-plugin/com.openai/assets/
 COPY --chown=bun:bun plugins/agent-plugin/skills /app/plugins/agent-plugin/skills
 COPY --from=build --chown=bun:bun /app/packages/mcp-server/dist/apps ./dist/apps
 

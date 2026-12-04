@@ -72,17 +72,8 @@ unzip -q tqx-claude.zip -d tqx-claude-plugin
 claude --plugin-dir ./tqx-claude-plugin
 ```
 
-`--plugin-dir` loads the plugin for that session only; inside that session, run `/mcp`
-to complete OAuth sign-in.
-
-## Optional: GitHub marketplace for production
-
-The GitHub marketplace connects to production at `https://www.tqx.ai/mcp`.
-For UAT or a self-hosted server, use the ZIP above for `{{MCP_URL}}`. To connect
-to production, run this inside Claude Code 2.1.275 or later:
-
-```text
-/plugin install tqx-agent-plugin --marketplace tqx-ai/tqx-ts
-```
+`--plugin-dir` loads the plugin for the current session. In that session, open
+`/mcp` to complete OAuth sign-in, then run `tqx-setup` to verify the connection.
+Reuse the extracted directory with `--plugin-dir` for later sessions.
 
 [Verification](../setup.md#authorize-and-verify) · [Claude Code MCP docs](https://code.claude.com/docs/en/mcp)

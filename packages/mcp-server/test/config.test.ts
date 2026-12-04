@@ -46,11 +46,37 @@ describe('MCP OAuth configuration', () => {
     ).toEqual({
       webBaseUrl: 'https://www.tqx.ai',
       resourceUrl: 'https://mcp.example.test/mcp',
+      pluginName: 'tqx-agent-plugin',
       issuer: 'https://auth.example.test',
       allowedHosts: ['mcp.example.test', '127.0.0.1'],
       allowedOrigins: ['http://localhost:6274'],
     })
   })
+
+  it('uses the configured hosted plugin name', () => {
+    expect(
+      loadMcpConfig({ ...testEnvironment, TQX_MCP_PLUGIN_NAME: ' tqx-uat-plugin ' }).pluginName,
+    ).toBe('tqx-uat-plugin')
+  })
+
+  it('accepts a display name with spaces and trims surrounding whitespace', () => {
+    expect(
+      loadMcpConfig({ ...testEnvironment, TQX_MCP_DISPLAY_NAME: ' TQX UAT ' }).displayName,
+    ).toBe('TQX UAT')
+    expect(loadMcpConfig(testEnvironment).displayName).toBeUndefined()
+    expect(() => loadMcpConfig({ ...testEnvironment, TQX_MCP_DISPLAY_NAME: ' ' })).toThrow(
+      '[mcp-config] Invalid or missing TQX_MCP_DISPLAY_NAME',
+    )
+  })
+
+  it.each(['', 'TQX', '../tqx', 'tqx--uat', 'a'.repeat(65)])(
+    'rejects invalid hosted plugin name %j',
+    (name) => {
+      expect(() => loadMcpConfig({ ...testEnvironment, TQX_MCP_PLUGIN_NAME: name })).toThrow(
+        '[mcp-config] Invalid or missing TQX_MCP_PLUGIN_NAME',
+      )
+    },
+  )
 
   it.each(Object.keys(testEnvironment))('requires explicit %s without echoing values', (name) => {
     expect(() => loadMcpConfig({ ...testEnvironment, [name]: undefined })).toThrow(name)
@@ -121,6 +147,7 @@ describe('MCP OAuth configuration', () => {
       ).toEqual({
         webBaseUrl: 'https://www.tqx.ai',
         resourceUrl: 'http://192.0.2.3:3001/mcp',
+        pluginName: 'tqx-agent-plugin',
         issuer: 'http://auth.example.test:26823',
         allowedHosts: ['192.0.2.3'],
         allowedOrigins: ['http://[2001:db8::3]:6274'],

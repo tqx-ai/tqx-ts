@@ -125,12 +125,10 @@ export function createApp(options: AppOptions = {}) {
   }
   let defaultPlugins: ReturnType<typeof buildPluginArchives> | undefined
   const getDefaultPlugins = () => {
-    defaultPlugins ??= buildPluginArchives({ resourceUrl: config.resourceUrl }).catch(
-      (error: unknown) => {
-        defaultPlugins = undefined
-        throw error
-      },
-    )
+    defaultPlugins ??= buildPluginArchives(config).catch((error: unknown) => {
+      defaultPlugins = undefined
+      throw error
+    })
     return defaultPlugins
   }
   const factory: McpServerFactory =
@@ -208,6 +206,7 @@ export function createApp(options: AppOptions = {}) {
   mcpApp.get('/healthz', (c) => c.json({ status: 'ok' }))
   const claudePluginUrl = resolvePluginUrl(config.resourceUrl, 'claude')
   const antigravityPluginUrl = resolvePluginUrl(config.resourceUrl, 'antigravity')
+  const chatgptPluginUrl = resolvePluginUrl(config.resourceUrl, 'chatgpt')
   const shellResourceUrl = "'" + config.resourceUrl.replaceAll("'", "'\\''") + "'"
   const shellClaudePluginUrl = "'" + claudePluginUrl.replaceAll("'", "'\\''") + "'"
   const shellAntigravityPluginUrl = "'" + antigravityPluginUrl.replaceAll("'", "'\\''") + "'"
@@ -221,6 +220,7 @@ export function createApp(options: AppOptions = {}) {
         .replaceAll('{{CLAUDE_PLUGIN_SHELL_URL}}', () => shellClaudePluginUrl)
         .replaceAll('{{ANTIGRAVITY_PLUGIN_URL}}', () => antigravityPluginUrl)
         .replaceAll('{{ANTIGRAVITY_PLUGIN_SHELL_URL}}', () => shellAntigravityPluginUrl)
+        .replaceAll('{{CHATGPT_PLUGIN_URL}}', () => chatgptPluginUrl)
       return c.body(body, 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
     })
   }

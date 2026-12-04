@@ -22,6 +22,7 @@
 !plugins/agent-plugin/README.md
 !plugins/agent-plugin/com.openai/
 !plugins/agent-plugin/com.openai/assets/
+!plugins/agent-plugin/com.openai/assets/icon.svg
 !plugins/agent-plugin/com.openai/assets/logo.png
 !plugins/agent-plugin/skills/
 !plugins/agent-plugin/skills/**

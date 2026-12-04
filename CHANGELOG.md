@@ -4,6 +4,11 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+### Changed
+
+- Serve the ChatGPT plugin ZIP from `/mcp/plugins/chatgpt.zip` on the MCP server.
+  The archive points to the environment that serves it. GitHub Release notes link to the download.
+
 ## 0.10.0-beta.1 - 2026-12-04
 
 ### Added

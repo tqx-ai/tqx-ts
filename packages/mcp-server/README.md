@@ -1,73 +1,50 @@
 # TQX MCP Server
 
-Stateless Streamable HTTP resource server using MCP SDK v2, Hono, and Valibot.
-Anonymous clients can initialize, send `notifications/initialized`, discover the
-server, list tools, and send protocol `ping`. Tool execution and all other MCP
-methods require a TQX MCP Bearer token. Research and Trading tools use independently implemented gateway clients; this package does not import the TQX CLI or SDK.
-Each request gets a fresh server instance and its own verified identity.
+TQX MCP Server exposes TQX Research and Trading over stateless Streamable HTTP.
+It uses MCP SDK v2, Hono, and Valibot, with gateway clients independent of the TQX
+CLI and SDK. Each request gets a fresh server instance with its own verified
+identity when credentials are supplied.
 
-Authentication is deferred until a protected operation: an anonymous `tools/call`
-receives HTTP `401` with `WWW-Authenticate` pointing to the canonical protected
-resource metadata. Supplied credentials are always verified, including on discovery
-requests. The anonymous allowlist uses the SDK's bounded, parsed JSON-RPC body,
-not `Mcp-Method`; batches and user data methods such as `resources/list` remain
-protected. Host, Origin, CORS, and body-size checks apply to anonymous discovery.
-Every tool also declares OAuth through `_meta.securitySchemes` for Apps SDK hosts.
-Trading and the report opener declare their required scopes; Research actions and
-order/signal lookup retain per-operation SDK scope checks instead of requiring all
-possible scopes up front. Lookup's empty static OAuth scope list does not permit
-anonymous calls or bypass business permissions: order lookup requires `trade:read`,
-signal lookup requires `order:write`, and the token provider checks the requested
-scope again before exchanging credentials. Execution-time lookup OAuth challenges
-include that invocation's exact scope, even though the static discovery list is
-empty. Bug reports, catalog exploration, and demo ping require
-a valid token without an additional business scope. Execution-time authorization
-failures return error results with `_meta["mcp/www_authenticate"]`, including the
-canonical resource metadata URL and OAuth error/description. Snapshot section
-errors retain their existing data shape and add the same challenge when needed.
-Missing or invalid MCP credentials still receive HTTP `401`; verified tokens with
-insufficient scopes retain the SDK's HTTP `403` step-up challenge. Actual mobile
-login and inline OAuth UI behavior need real-client verification after deployment.
-See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/build/auth/).
+- [Connect a client](#connect-a-client) or [download a hosted plugin](#hosted-plugins).
+- [Configure OAuth](#oauth-configuration) and run the server [locally](#run-locally)
+  or [with Docker Compose](#run-with-docker-compose).
+- Read the [Trading](#trading-tools) and [Research](#research-tools) tool contracts.
 
 ## Connect a client
 
-Replace `<TQX_WEB_BASE_URL>` with your TQX site URL and `<TQX_MCP_RESOURCE_URL>`
-with your full MCP server URL. Paste the prompt into the client you want to connect.
+Use the setup guide from your deployment for client-specific steps. The server
+fills in the MCP resource URL and plugin download URLs when it serves the guide
+at `<TQX_WEB_BASE_URL>/mcp/setup.md`. The [source guide](src/assets/mcp/setup.md)
+covers Codex, Claude, Antigravity, ChatGPT, and other clients.
+
+To ask your client to set up the connection, replace `<TQX_WEB_BASE_URL>` with
+your TQX frontend origin and `<TQX_MCP_RESOURCE_URL>` with your full MCP endpoint,
+then paste this prompt into the client.
 
 ```text
-请在当前客户端直接帮我连接 TQX MCP。连接名称用 tqx，传输用 Streamable HTTP，用 TQX 账号在浏览器里完成 OAuth，无需 API Key。
+Connect this client to TQX MCP. Name the connection tqx, use Streamable HTTP, and
+sign in with my TQX account through browser OAuth. No API key is required.
 
 <TQX_MCP_RESOURCE_URL>
 
-如果需要查询当前客户端的接入方式，可以读取下面的设置文档。读不到时，请使用上面的连接信息和客户端自带的 MCP 设置或命令继续。
+For client-specific setup, consult the guide below. If you cannot open it,
+continue with the endpoint above and the client's built-in MCP settings or commands.
 
 <TQX_WEB_BASE_URL>/mcp/setup.md
 
-请先复用现有连接，或用客户端支持的方式配置并发起 OAuth。优先让客户端直接打开本地浏览器完成授权（不要禁用自动打开浏览器）；如果同时输出了本次登录的授权链接，也一并附上作兜底。保持本次登录等待回调，让我点击「已授权」或回复「已授权」，随后验证连接。注意工具发现是公开的，未完成 OAuth 前显示已连接或能列出工具不代表已授权，仍需完成授权并调用工具验证。
+Reuse an existing connection if available. Otherwise, add the connection using
+the client's supported setup method. Start OAuth with automatic browser opening
+enabled. If the client also prints a link for this login attempt, share it as a
+fallback. Keep the login running while it waits for the callback. Let me click
+or reply "Authorized", then verify access with an authenticated tool call. Tool
+discovery is public, so a connected status or tool list alone does not confirm
+authorization.
 
-如果当前会话无法代为配置，请用一句话说明卡在哪，只给我当前需要做的一步。优先告诉我在界面里点哪里。只有这一步必须用终端时，才给一条可直接运行的命令，等我完成后再继续。
+If you cannot configure the connection from this session, explain the blocker in
+one sentence and give me only the next step. Prefer an action in the client UI.
+If that step requires a terminal, give me one command I can run. Wait for me to
+complete the step before continuing.
 ```
-
-The [source guide](src/assets/mcp/setup.md) includes setup steps for Codex, Claude,
-Antigravity, and other clients. The server fills in its MCP resource URL and plugin
-download URLs when serving the guide.
-
-| Download                           | Attachment filename              | MCP configuration |
-| :--------------------------------- | :------------------------------- | :---------------- |
-| `GET /mcp/plugins/claude.zip`      | `tqx-claude-v<version>.zip`      | `.mcp.json`       |
-| `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
-
-At startup the server builds both archives from `plugins/agent-plugin` and
-`LICENSE`, then holds them in memory. Both MCP configurations use
-`TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
-headers. The bundled READMEs show the configured resource URL. Downloads are
-public and cacheable for five minutes.
-
-CI and the release workflow validate both archives with the native plugin CLIs.
-With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
-workspace root. The command builds the ZIPs with the server's archive builder,
-extracts them into a temporary directory, and runs each CLI's strict validator.
 
 ### Migrate from the TQX CLI
 
@@ -84,11 +61,38 @@ prefix.
 | Yarn Classic (global)     | `yarn global remove @tqx-ai/cli`                                 |
 | Standalone release binary | Remove the identified TQX binary from PATH (`tqx` or `tqx.exe`). |
 
+## Hosted plugins
+
+| Download                           | Attachment filename              | MCP configuration |
+| :--------------------------------- | :------------------------------- | :---------------- |
+| `GET /mcp/plugins/claude.zip`      | `tqx-claude-v<version>.zip`      | `.mcp.json`       |
+| `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
+| `GET /mcp/plugins/chatgpt.zip`     | `tqx-chatgpt-v<version>.zip`     | `mcp.json`        |
+
+At startup the server builds the archives from `plugins/agent-plugin` and
+`LICENSE`, then holds them in memory. Each MCP configuration uses
+`TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
+headers. The bundled READMEs show the configured resource URL. Downloads are
+public and cacheable for five minutes.
+
+The server reads the [plugin settings](#plugin-configuration) at startup to set
+the plugin ID, display name, and links for each deployment.
+
+### Validate the archives
+
+CI and the release workflow validate the Claude and Antigravity archives with their native CLIs.
+With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
+workspace root. The command builds the ZIPs with the server's archive builder,
+extracts the two native formats into a temporary directory, and runs each CLI's
+strict validator. The workspace unit suite checks the ChatGPT download and its
+portable manifests, bundled skills, and assets.
+
 ## OAuth configuration
 
-Configure these runtime values before starting the server. They are not SDK/CLI
-build variables and are not embedded by tsdown. The package maintains its own
-[`.env.example`](.env.example); local values belong in `packages/mcp-server/.env`.
+Set the four required runtime variables in `packages/mcp-server/.env` or inject
+them into the server process. Use [`.env.example`](.env.example) as a template.
+These settings are independent of the SDK and CLI build. AS refers to the OAuth
+authorization server.
 
 | Variable                  | Meaning                                                                                                                                |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -97,18 +101,99 @@ build variables and are not embedded by tsdown. The package maintains its own
 | `TQX_MCP_ALLOWED_HOSTS`   | Comma-separated hostnames without scheme or port, such as `www.tqx.trade,127.0.0.1,localhost,[::1]`.                                   |
 | `TQX_MCP_ALLOWED_ORIGINS` | Comma-separated exact browser origins, including scheme and port. An explicitly empty value permits native clients only.               |
 
-`TQX_WEB_BASE_URL` sets the origin for strategy links and defaults to `https://www.tqx.ai`.
-The MCP server reads it at startup and uses it for strategy URLs in tool responses.
-When serving the Backtest App HTML, the server includes the same origin in a meta tag.
-**Open in browser** uses that origin when the saved response has only a strategy ID.
-UAT and production can deploy the same image tag and set their own value at startup.
-Use an HTTPS origin in production. Local development also accepts HTTP origins.
+Missing or invalid configuration stops startup. Production URLs and origins require
+HTTPS. Other environments allow HTTP, including LAN addresses and hostnames. Host
+and Origin checks apply in every environment. Native clients can omit the
+Origin header.
 
-All four `TQX_MCP_*` variables above must be explicitly set. Invalid or missing configuration stops
-startup; there is no anonymous fallback. Production URLs/origins must use HTTPS.
-HTTP URLs/origins, including LAN addresses and hostnames, are allowed outside
-`NODE_ENV=production`. Host and Origin
-checks remain enabled; native clients without an Origin header are supported.
+## Plugin configuration
+
+| Variable               | Default              | Effect                                                                                                                                                                                               |
+| ---------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TQX_MCP_PLUGIN_NAME`  | `tqx-agent-plugin`   | Plugin ID. Use up to 64 lowercase letters and digits, with hyphens between groups. The server replaces occurrences of the default ID in text files in all three archives, including their manifests. |
+| `TQX_MCP_DISPLAY_NAME` | `TQX`                | Label shown by clients. The server sets it in the packaged manifests.                                                                                                                                |
+| `TQX_WEB_BASE_URL`     | `https://www.tqx.ai` | Frontend origin for packaged homepage, account, and policy links, as well as strategy URLs in tool responses.                                                                                        |
+
+Deployments can share an image tag and set these values at startup.
+Packaged MCP links use `TQX_MCP_RESOURCE_URL`. The Backtest App uses
+`TQX_WEB_BASE_URL` for **Open in browser** when the saved response contains only
+a strategy ID. Use HTTPS for the frontend origin in production. Local development
+also accepts HTTP.
+
+## Run locally
+
+Once workspace dependencies are installed, run in `packages/mcp-server/`.
+Copy the example once, adjust its values, then start MCP:
+
+```bash
+cp .env.example .env
+bun run dev
+```
+
+The copy command is only for initial setup; preserve an existing `.env`.
+`scripts/dev.mts` explicitly loads the package's `.env` before spawning children,
+which inherit the loaded variables. Existing process environment variables take
+precedence. The file is optional when variables are already exported; missing
+required OAuth configuration still prevents server startup. Deployments can inject
+these variables directly.
+
+Use `bun run start` in the same directory to run only the server; Bun loads the
+local `.env` for that command.
+
+The `dev` script runs `bun --hot src/index.ts`, waits up to 15 seconds for
+anonymous `GET /healthz` to return `{"status":"ok"}`, then launches the official
+[MCP Inspector](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector)
+at `http://127.0.0.1:61102/mcp`. Inspector opens its browser UI automatically;
+its first run may download the package. Ctrl+C stops both processes. If either
+process exits, the other is stopped too. Use `start` instead of `dev` to run only
+the server. The Bun entry listens at `127.0.0.1:61102` by default;
+`TQX_MCP_BIND_HOST` overrides its listening address.
+
+Add Inspector's exact browser origin (normally `http://localhost:6274`) to
+`TQX_MCP_ALLOWED_ORIGINS` for development. Browser authorization must target a
+canonical resource supported by the AS. A loopback listener does not make
+`http://127.0.0.1:61102/mcp` a registered resource: use a dedicated test AS/resource,
+or a controlled HTTPS test proxy to the local server and connect Inspector to
+that public URL. Ensure the proxy forwards the path-aware well-known route too.
+
+## Run with Docker Compose
+
+Configure the package's `.env`, then run from `packages/mcp-server/`:
+
+```bash
+docker compose -f docker/compose.yaml up -d --build
+docker compose -f docker/compose.yaml logs -f mcp-server
+```
+
+The Compose project is named `tqx-ts` and contains only the `mcp-server` service.
+It loads `../.env` relative to the Compose file, listens on `0.0.0.0:61102` inside
+the container, and publishes port `61102`. It runs the server without Inspector.
+The image uses `docker.cnb.cool/liangyunzhijing/docker-sync/oven-bun:1.4.4-slim_amd64`
+and the service explicitly targets `linux/amd64`. Dependencies are installed from
+the workspace lockfile with `--frozen-lockfile --production` for the MCP package.
+The Dockerfile's companion ignore file excludes local configuration, credentials,
+development dependencies, and unrelated source files from the build context.
+
+The image defaults to `NODE_ENV=production`, which requires HTTPS public URLs
+and browser origins. For local or LAN HTTP testing, add `NODE_ENV=development`
+to the package's `.env`, set the resource URL to the client-facing HTTP endpoint,
+and add its hostname/IP (without scheme or port) to `TQX_MCP_ALLOWED_HOSTS`.
+For browser clients, also add their exact origin to `TQX_MCP_ALLOWED_ORIGINS`.
+The OAuth server's resource configuration and token `aud` must match the resource URL.
+After changing `.env`, recreate the container with the Compose command above.
+Container `localhost` refers to the container itself;
+the OAuth issuer must be reachable from both the container and the MCP client,
+and match the issuer published by tqx-oauth. A host-side issuer such as
+`http://localhost:26823` needs an appropriate proxy or network setup before it
+can be used from the container. The public resource URL and Host/Origin
+allowlists still describe the client-facing endpoint, independently of the
+container's bind address. The health check uses the resource URL's Host header.
+
+Stop the Compose service from the same package directory:
+
+```bash
+docker compose -f docker/compose.yaml down
+```
 
 ## Connection source and local skills
 
@@ -131,8 +216,8 @@ The plugin ships the stable URL
 `https://www.tqx.ai/mcp?tqx_distribution=agent-plugin` plus both headers. The bundle
 version lives in its header so releases do not change the connection URL.
 `bun scripts/sync-plugin-version.ts` updates that version and the Claude marketplace
-configuration when bumping the workspace version. Generated Claude and Antigravity
-distributions preserve both forms. Clients must retain a marker on every request;
+configuration when bumping the workspace version. The hosted plugin archives
+preserve both forms. Clients must retain a marker on every request;
 this stateless server does not remember an earlier initialization marker. Clients
 that reject fixed headers need a URL-only configuration with the same query marker.
 
@@ -211,81 +296,6 @@ Existing write audit fields include order details and idempotency keys, so deplo
 log access controls appropriate for that audit data. MCP protocol logging to
 clients and OpenTelemetry are future work. This change is local to the MCP
 package; deployment and real-client streaming verification remain pending.
-
-## Run locally
-
-Once workspace dependencies are installed, run in `packages/mcp-server/`.
-Copy the example once, adjust its values, then start MCP:
-
-```bash
-cp .env.example .env
-bun run dev
-```
-
-The copy command is only for initial setup; preserve an existing `.env`.
-`scripts/dev.mts` explicitly loads the package's `.env` before spawning children,
-which inherit the loaded variables. Existing process environment variables take
-precedence. The file is optional when variables are already exported; missing
-required OAuth configuration still prevents server startup. Deployments can inject
-these variables directly.
-
-Use `bun run start` in the same directory to run only the server; Bun loads the
-local `.env` for that command.
-
-The `dev` script runs `bun --hot src/index.ts`, waits up to 15 seconds for
-anonymous `GET /healthz` to return `{"status":"ok"}`, then launches the official
-[MCP Inspector](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector)
-at `http://127.0.0.1:61102/mcp`. Inspector opens its browser UI automatically;
-its first run may download the package. Ctrl+C stops both processes. If either
-process exits, the other is stopped too. Use `start` instead of `dev` to run only
-the server. The Bun entry listens at `127.0.0.1:61102` by default;
-`TQX_MCP_BIND_HOST` overrides its listening address.
-
-Add Inspector's exact browser origin (normally `http://localhost:6274`) to
-`TQX_MCP_ALLOWED_ORIGINS` for development. Browser authorization must target a
-canonical resource supported by the AS. A loopback listener does not make
-`http://127.0.0.1:61102/mcp` a registered resource: use a dedicated test AS/resource,
-or a controlled HTTPS test proxy to the local server and connect Inspector to
-that public URL. Ensure the proxy forwards the path-aware well-known route too.
-
-## Run with Docker Compose
-
-Configure the package's `.env`, then run from `packages/mcp-server/`:
-
-```bash
-docker compose -f docker/compose.yaml up -d --build
-docker compose -f docker/compose.yaml logs -f mcp-server
-```
-
-The Compose project is named `tqx-ts` and contains only the `mcp-server` service.
-It loads `../.env` relative to the Compose file, listens on `0.0.0.0:61102` inside
-the container, and publishes port `61102`. It runs the server without Inspector.
-The image uses `docker.cnb.cool/liangyunzhijing/docker-sync/oven-bun:1.4.4-slim_amd64`
-and the service explicitly targets `linux/amd64`. Dependencies are installed from
-the workspace lockfile with `--frozen-lockfile --production` for the MCP package.
-The Dockerfile's companion ignore file excludes local configuration, credentials,
-development dependencies, and unrelated source files from the build context.
-
-The image defaults to `NODE_ENV=production`, which requires HTTPS public URLs
-and browser origins. For local or LAN HTTP testing, add `NODE_ENV=development`
-to the package's `.env`, set the resource URL to the client-facing HTTP endpoint,
-and add its hostname/IP (without scheme or port) to `TQX_MCP_ALLOWED_HOSTS`.
-For browser clients, also add their exact origin to `TQX_MCP_ALLOWED_ORIGINS`.
-The OAuth server's resource configuration and token `aud` must match the resource URL.
-After changing `.env`, recreate the container with the Compose command above.
-Container `localhost` refers to the container itself;
-the OAuth issuer must be reachable from both the container and the MCP client,
-and match the issuer published by tqx-oauth. A host-side issuer such as
-`http://localhost:26823` needs an appropriate proxy or network setup before it
-can be used from the container. The public resource URL and Host/Origin
-allowlists still describe the client-facing endpoint, independently of the
-container's bind address. The health check uses the resource URL's Host header.
-
-Stop the Compose service from the same package directory:
-
-```bash
-docker compose -f docker/compose.yaml down
-```
 
 ## Trading tools
 
@@ -533,7 +543,7 @@ Vue 3 owns component state; the existing SVG renderer and official MCP Apps adap
 independent. Vite 8 and vite-plugin-singlefile build the resource.
 
 ```bash
-# From the workspace root; synthetic data, no account or UAT needed.
+# Run from the workspace root with synthetic data.
 bun run --cwd packages/mcp-server dev:backtest-app
 # Build the static resource used by the server and simulator.
 bun run --cwd packages/mcp-server build:ui
@@ -672,8 +682,9 @@ to depth 24 and 100,000 values per checked value.
 The server publishes anonymous Protected Resource Metadata at
 `/.well-known/oauth-protected-resource/mcp` for a canonical `/mcp` resource,
 plus a root `/.well-known/oauth-protected-resource` alias. Other external resource
-prefixes produce the corresponding path-aware well-known route. Anonymous MCP
-requests receive HTTP 401 with a public `resource_metadata` challenge URL.
+prefixes produce the corresponding path-aware well-known route. Protected
+requests with missing credentials receive HTTP 401 with a public
+`resource_metadata` challenge URL.
 
 The MCP client follows that metadata to tqx-oauth, obtains its own client ID via
 CIMD, pre-registration, or DCR, and completes **Authorization Code + PKCE S256**
@@ -719,6 +730,36 @@ server cannot infer which login flow issued one.
 Browser end-to-end login still requires the tqx-web consent page and a reachable,
 compatible test AS/deployment. Workspace tests use test signing keys and injected
 public discovery responses; they do not establish that those services are deployed.
+
+### Discovery and tool authorization
+
+Anonymous clients can initialize, send `notifications/initialized`, call
+`server/discover` and `tools/list`, and send protocol `ping`. Tool execution and
+other MCP methods require a TQX MCP Bearer token.
+
+Authentication is deferred until a protected operation: an anonymous `tools/call`
+receives HTTP `401` with `WWW-Authenticate` pointing to the canonical protected
+resource metadata. Supplied credentials are always verified, including on discovery
+requests. The anonymous allowlist uses the SDK's bounded, parsed JSON-RPC body,
+not `Mcp-Method`; batches and user data methods such as `resources/list` remain
+protected. Host, Origin, CORS, and body-size checks apply to anonymous discovery.
+Every tool also declares OAuth through `_meta.securitySchemes` for Apps SDK hosts.
+Trading and the report opener declare their required scopes; Research actions and
+order/signal lookup retain per-operation SDK scope checks instead of requiring all
+possible scopes up front. Lookup's empty static OAuth scope list does not permit
+anonymous calls or bypass business permissions: order lookup requires `trade:read`,
+signal lookup requires `order:write`, and the token provider checks the requested
+scope again before exchanging credentials. Execution-time lookup OAuth challenges
+include that invocation's exact scope, even though the static discovery list is
+empty. Bug reports, catalog exploration, and demo ping require
+a valid token without an additional business scope. Execution-time authorization
+failures return error results with `_meta["mcp/www_authenticate"]`, including the
+canonical resource metadata URL and OAuth error/description. Snapshot section
+errors retain their existing data shape and add the same challenge when needed.
+Missing or invalid MCP credentials still receive HTTP `401`; verified tokens with
+insufficient scopes retain the SDK's HTTP `403` step-up challenge. Actual mobile
+login and inline OAuth UI behavior need real-client verification after deployment.
+See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/build/auth/).
 
 ## Call a tool and test
 
