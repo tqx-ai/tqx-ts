@@ -59,4 +59,20 @@ claude mcp add --transport http --scope user --client-id '<dcr_client_id>' tqx {
 claude mcp login tqx
 ```
 
+## Optional: Local Claude plugin ZIP (MCP + bundled skills)
+
+For normal Claude Code setup, prefer `claude mcp add` + `claude mcp login tqx` above:
+it persists across sessions, opens OAuth immediately, and receives remote TQX skills
+from this server automatically. If you specifically want a local copy of the Claude
+plugin bundle pre-configured for `{{MCP_URL}}`, download it from this server:
+
+```sh
+curl -fsSL {{CLAUDE_PLUGIN_SHELL_URL}} -o tqx-claude.zip
+unzip -q tqx-claude.zip -d tqx-claude-plugin
+claude --plugin-dir ./tqx-claude-plugin
+```
+
+`--plugin-dir` loads the plugin for that session only; inside that session, run `/mcp`
+to complete OAuth sign-in.
+
 [Verification](../setup.md#authorize-and-verify) · [Claude Code MCP docs](https://code.claude.com/docs/en/mcp)

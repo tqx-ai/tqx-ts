@@ -8,9 +8,19 @@ import { getLogger, logContext, logLabel, type LogContext } from './logger'
 const httpLog = getLogger('http')
 const protocolLog = getLogger('protocol')
 
+const publicLoggedPaths = new Set([
+  '/mcp',
+  '/mcp/setup.md',
+  '/mcp/setup/codex.md',
+  '/mcp/setup/claude-code.md',
+  '/mcp/setup/claude-desktop.md',
+  '/mcp/setup/generic.md',
+  '/mcp/plugins/claude.zip',
+])
+
 /** Normalize HTTP paths in logs without retaining arbitrary unmatched routes. */
 export function logPath(path: string): string {
-  if (path === '/mcp') return '/mcp'
+  if (publicLoggedPaths.has(path)) return path
   if (path.startsWith('/.well-known/')) return '/.well-known/[metadata]'
   return '[unmatched]'
 }

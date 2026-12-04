@@ -16,6 +16,12 @@ import { cors } from 'hono/cors'
 import { createResourceMetadata } from './auth/metadata'
 import { createTokenVerifier } from './auth/verifier'
 import type { VerifierOptions } from './auth/verifier'
+import {
+  buildClaudePluginArchive,
+  CLAUDE_PLUGIN_ROUTE,
+  resolveClaudePluginUrl,
+  type ClaudePluginArchive,
+} from './claude-plugin'
 import { loadMcpConfig } from './config'
 import type { McpConfig } from './config'
 import { createServer } from './server'
@@ -75,6 +81,7 @@ export interface AppOptions extends VerifierOptions {
   researchConfig?: ResearchConfig | null
   research?: ResearchRuntimeOptions
   skills?: SkillsExtension | Promise<SkillsExtension> | null
+  claudePlugin?: ClaudePluginArchive | Promise<ClaudePluginArchive> | null
   demoPing?: boolean
 }
 
@@ -114,6 +121,19 @@ export function createApp(options: AppOptions = {}) {
     if (options.skills === null) return undefined
     resolvedSkills ??= getDefaultPluginSkills()
     return resolvedSkills
+  }
+  let resolvedClaudePlugin: Promise<ClaudePluginArchive> | undefined =
+    options.claudePlugin === undefined || options.claudePlugin === null
+      ? undefined
+      : Promise.resolve(options.claudePlugin)
+  const getClaudePlugin = () => {
+    resolvedClaudePlugin ??= buildClaudePluginArchive({ resourceUrl: config.resourceUrl }).catch(
+      (error: unknown) => {
+        resolvedClaudePlugin = undefined
+        throw error
+      },
+    )
+    return resolvedClaudePlugin
   }
   const factory: McpServerFactory =
     options.serverFactory ??
@@ -188,14 +208,30 @@ export function createApp(options: AppOptions = {}) {
   )
 
   mcpApp.get('/healthz', (c) => c.json({ status: 'ok' }))
+  const claudePluginUrl = resolveClaudePluginUrl(config.resourceUrl)
   const shellResourceUrl = "'" + config.resourceUrl.replaceAll("'", "'\\''") + "'"
+  const shellClaudePluginUrl = "'" + claudePluginUrl.replaceAll("'", "'\\''") + "'"
   for (const file of setupDocuments) {
     mcpApp.get(`/mcp/${file}`, async (c) => {
       const markdown = await readFile(new URL(`./assets/mcp/${file}`, import.meta.url), 'utf8')
       const body = markdown
         .replaceAll('{{MCP_URL}}', () => config.resourceUrl)
         .replaceAll('{{MCP_SHELL_URL}}', () => shellResourceUrl)
+        .replaceAll('{{CLAUDE_PLUGIN_URL}}', () => claudePluginUrl)
+        .replaceAll('{{CLAUDE_PLUGIN_SHELL_URL}}', () => shellClaudePluginUrl)
       return c.body(body, 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+    })
+  }
+  if (options.claudePlugin !== null) {
+    mcpApp.get(CLAUDE_PLUGIN_ROUTE, async (c) => {
+      const archive = await getClaudePlugin()
+      return c.body(new Uint8Array(archive.bytes), 200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${archive.filename}"`,
+        'Content-Length': String(archive.bytes.byteLength),
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      })
     })
   }
   mcpApp.get(metadata.url.pathname, (c) => c.json(metadata.document))
