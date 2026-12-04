@@ -504,7 +504,8 @@ describe('MCP logging', () => {
   })
 
   it('emits ANSI colors and indented objects for pretty logs even without TTY and respects NO_COLOR', () => {
-    expect(resolvePrettyColor(undefined)).toBe(true)
+    vi.stubEnv('NO_COLOR', undefined)
+    expect(resolvePrettyColor()).toBe(true)
     expect(resolvePrettyColor('')).toBe(true)
     expect(resolvePrettyColor('1')).toBe(false)
 
@@ -517,6 +518,12 @@ describe('MCP logging', () => {
       expect(output).toContain('\u001b[36m') // cyan for [tqx-mcp-server:http]
       expect(output).toContain('\u001b[32m') // green for string value
       expect(output).toContain('{\n  event:')
+
+      vi.stubEnv('NO_COLOR', '1')
+      createLogger({ type: 'pretty' }).info({ event: 'mcp.color_check', status: 200 })
+      const uncoloredOutput = consoleLog.mock.calls[1]?.map(String).join(' ') ?? ''
+      expect(uncoloredOutput).toContain('mcp.color_check')
+      expect(uncoloredOutput).not.toContain('\u001b[')
     } finally {
       consoleLog.mockRestore()
     }

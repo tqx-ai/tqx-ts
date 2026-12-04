@@ -19,9 +19,13 @@ The repository is public, so both npm publishes use GitHub OIDC and include prov
   `TQX_BUILD_GET_API_KEY_URL`.
 - Configure the GitHub repository variables `TQX_BUILD_BASE_URL`,
   `TQX_BUILD_TRADING_BASE_URL`, and `TQX_BUILD_GET_API_KEY_URL` with valid production HTTPS URLs.
-- Configure npm Trusted Publishing for both `@tqx-ai/sdk` and `@tqx-ai/cli`: GitHub owner
-  `tqx-ai`, repository `tqx-ts`, workflow filename `release.yml`, no environment, and the
-  `npm publish` allowed action. Do not configure an `NPM_TOKEN` secret or bypass 2FA.
+- Configure npm Trusted Publishing for `@tqx-ai/sdk`, `@tqx-ai/cli`, and `@tqx-ai/dsh-plugin`:
+  GitHub owner `tqx-ai`, repository `tqx-ts`, workflow filename `release.yml`, no environment, and
+  the `npm publish` allowed action. Do not configure an `NPM_TOKEN` secret or bypass 2FA. For any
+  brand-new npm package that does not exist on npmjs.org yet, publish an initial working package
+  version once (or create it via `npm stage publish`) before configuring Trusted Publishing,
+  explicitly allow direct `npm publish`, and complete the first OIDC publish within 48 hours so the
+  new publisher binding does not expire.
 - Work from an up-to-date `main` branch with no unrelated changes.
 
 ## Prepare
@@ -40,6 +44,7 @@ Review the version changes and ensure these values match:
 - `packages/cli/package.json`
 - `packages/mcp-server/package.json`
 - `plugins/agent-plugin/plugin.json`
+- `plugins/dsh-plugin/package.json`
 - `README.md`, `packages/sdk/README.md`, and `packages/cli/README.md`
 - `skills/tqx-trading/SKILL.md`
 - `skills/tqx-trading/references/commands.md`
@@ -54,8 +59,9 @@ git status --short
 
 `release:check` validates versions, licenses, changelog metadata, and production URLs, then runs
 formatting, lint, type checks, unit tests, production builds, Node/Bun smoke tests, Bun package dry
-runs, and a separate isolated npm install of each tarball that confirms the CLI runs without the SDK
-installed. Review both package file lists before continuing.
+runs, and separate isolated npm installs of `@tqx-ai/sdk`, `@tqx-ai/cli`, and `@tqx-ai/dsh-plugin`
+that confirm licenses, exports, and that the CLI runs without the SDK installed. Review all package
+file lists before continuing.
 
 Commit the final version and changelog, then push the release commit to `main`. The release tag
 must point at that exact commit.
@@ -66,11 +72,13 @@ Run the release workflow manually to rehearse a release without publishing anyth
 runs every job and step of a real release except the tag check and publishing the GitHub Release:
 it builds and compresses every standalone binary, verifies each one on its own platform, uploads all
 assets to a temporary draft GitHub Release named `dry-run-<run-id>-<attempt>`, checks the draft,
-deletes it, and runs both npm publishes with `--dry-run`. Drafts are visible only to repository
+deletes it, and runs all three npm publishes with `--dry-run`. Note that `npm publish --dry-run`
+does not fail when an OIDC Trusted Publisher binding is missing on npmjs.org, so verify new package
+bindings separately before tagging. Drafts are visible only to repository
 collaborators and do not create tags. The `release-assets` workflow artifact contains the binaries,
-gzip assets, plugin ZIPs, CLI tarball, and `SHA256SUMS`. The SDK tarball is available separately as
-the `release-npm-sdk` workflow artifact. Push the branch first so the workflow runs the version of
-`release.yml` on that branch:
+gzip assets, plugin ZIPs, CLI tarball, and `SHA256SUMS`. The SDK and DeepSeek Harness bundle
+tarballs are available separately as the `release-npm-sdk` and `release-npm-dsh` workflow artifacts.
+Push the branch first so the workflow runs the version of `release.yml` on that branch:
 
 ```bash
 gh workflow run release.yml --ref <branch>
@@ -85,7 +93,7 @@ The tag workflow at `.github/workflows/release.yml` is the only publishing path.
 published until every standalone binary has passed verification. The `publish` job then:
 
 1. uploads every asset to a draft GitHub Release and confirms the draft is complete;
-2. publishes the SDK and then the CLI to npm through OIDC;
+2. publishes the SDK, CLI, and DeepSeek Harness bundle (`@tqx-ai/dsh-plugin`) to npm through OIDC;
 3. publishes the draft GitHub Release last, because it is what announces the update to users and
    npm-installed CLIs update from npm.
 
@@ -97,9 +105,18 @@ unpublished draft from an earlier attempt is replaced. If the job fails, fix the
 failed job for the same tag. Do not run the local `publish:sdk` or `publish:cli` scripts for a normal
 release.
 
+For the first release that relies on hosted Claude and Antigravity downloads,
+deploy the updated MCP server to UAT and production before pushing the release tag.
+Download `/mcp/plugins/claude.zip` and `/mcp/plugins/antigravity.zip` from each public
+MCP host. Confirm that each returns HTTP 200 with a ZIP attachment and that the
+MCP configuration inside the archive points to that environment. Check
+`tqx-docs` and published installation guides for links to the old GitHub Release
+assets and update any remaining links to the hosted downloads.
+
 ```bash
 git add package.json lerna.json packages/sdk/package.json packages/cli/package.json \
-  packages/mcp-server/package.json plugins/agent-plugin/plugin.json bun.lock \
+  packages/mcp-server/package.json plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json \
+  plugins/dsh-plugin/package.json .claude-plugin/marketplace.json bun.lock \
   CHANGELOG.md README.md packages/sdk/README.md packages/cli/README.md RELEASING.md \
   packages/cli/test/runtime/command-runtime.test.ts packages/cli/test/update.test.ts \
   .github/workflows/release.yml
@@ -110,8 +127,9 @@ git push origin v<version>
 ```
 
 Pushing `v<version>` triggers GitHub Actions. Monitor the workflow to completion before proceeding.
-The GitHub Release includes `tqx-cli-<version>.tgz` and the versioned `tqx-claude`,
-`tqx-antigravity`, and `tqx-chatgpt` ZIPs. Standalone binaries and their gzip copies use the
+The GitHub Release includes `tqx-cli-<version>.tgz` and `tqx-chatgpt-v<version>.zip`.
+The deployed [MCP server](packages/mcp-server/README.md) serves the Claude and Antigravity ZIPs
+for its own version. Standalone binaries and their gzip copies use the
 `tqx-cli-v` prefix. For published install guides and older CLIs, the workflow also publishes
 both files under their original `tqx-v` names. It covers every binary filename in `SHA256SUMS` and
 runs `scripts/verify-release-assets.ts` plus the Node.js differential suite
@@ -132,6 +150,7 @@ problems:
 ```bash
 npm view @tqx-ai/sdk@<version> version
 npm view @tqx-ai/cli@<version> version
+npm view @tqx-ai/dsh-plugin@<version> version
 npm install --global @tqx-ai/cli@<version>
 tqx --version
 tqx --help
@@ -150,6 +169,7 @@ suffix, such as `0.8.0-beta.1`, use the `beta` dist-tag and a GitHub prerelease,
 ```bash
 npm view @tqx-ai/sdk dist-tags --json
 npm view @tqx-ai/cli dist-tags --json
+npm view @tqx-ai/dsh-plugin dist-tags --json
 ```
 
 If verification fails, remove the broken `latest` dist-tag or deprecate the broken packages as

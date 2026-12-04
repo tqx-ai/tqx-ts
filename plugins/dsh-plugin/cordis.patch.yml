@@ -1,0 +1,26 @@
+# TQX bundle: one MCP connection plus one skill provider.
+#
+# `tqx-mcp` mounts the shipped MCP client for https://www.tqx.ai/mcp. The
+# Authorization header is a credential reference, not a secret: put the bearer
+# token in ~/.dsh/.credentials.yaml under `refs` as TQX_MCP_ACCESS_TOKEN, and
+# the client resolves it at runtime. While that key is absent the row waits for
+# credentials instead of failing startup, and it reconnects when the key changes.
+#
+# `tqx-skills` is this package's own Host plugin (index.js). It registers the
+# published skills/ directory in ctx.skills, so the model sees tqx-dsh-setup,
+# tqx-trading, tqx-data, and tqx-research without copying files into the user's
+# skill roots.
+- insert:
+    - id: tqx-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tqx
+        transport: streamable-http
+        url: https://www.tqx.ai/mcp
+        headers:
+          Authorization: 'Bearer ${credential:TQX_MCP_ACCESS_TOKEN}'
+        expandTemplates: true
+        failOnStartupError: false
+
+    - id: tqx-skills
+      name: '@tqx-ai/dsh-plugin'

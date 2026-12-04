@@ -172,8 +172,16 @@ Valibot schemas alongside their inferred TypeScript types.
 The portable [TQX Agent Plugin](./plugins/agent-plugin/README.md) is the source for
 the included skills, MCP connection, and plugin metadata.
 
+To connect to production (`https://www.tqx.ai/mcp`), run this command inside
+Claude Code 2.1.275 or later:
+
+```text
+/plugin install tqx-agent-plugin --marketplace tqx-ai/tqx-ts
+```
+
 In Claude's **Add marketplace** dialog, enter `tqx-ai/tqx-ts`, sync the
-`tqx-plugins` marketplace, and install `tqx-agent-plugin`. In Claude Code:
+`tqx-plugins` marketplace, and install `tqx-agent-plugin`. From a shell with
+Claude Code installed:
 
 ```bash
 claude plugin marketplace add tqx-ai/tqx-ts
@@ -194,33 +202,47 @@ your TQX account. On Team and Enterprise plans, an organization Owner adds the
 connector before members connect their own accounts. See
 [adding a connector by URL](https://claude.com/docs/connectors/custom/add-unlisted.md#add-a-connector-by-url).
 
-To build and verify the Claude, Antigravity, and ChatGPT plugin distributions:
+The TQX MCP server provides the [Claude ZIP](https://www.tqx.ai/mcp/plugins/claude.zip)
+and [Antigravity ZIP](https://www.tqx.ai/mcp/plugins/antigravity.zip). Each archive
+includes the TQX skills and the MCP connection for the server that hosts it.
+
+Upload the Claude ZIP through Claude's plugin upload interface, or extract it
+to `tqx-claude-plugin` and load that directory in Claude Code:
 
 ```bash
-bun run plugin:claude:build
-bun run plugin:claude:check
-bun run plugin:antigravity:build
-bun run plugin:antigravity:check
+claude --plugin-dir ./tqx-claude-plugin
+```
+
+For Antigravity, extract the ZIP and load the directory using the
+[Antigravity plugin guide](https://antigravity.google/docs/plugins.md).
+
+Get `tqx-chatgpt-v<version>.zip` from GitHub Releases. In ChatGPT Work, use
+**Customize** → **Plugins** → **Add plugin** to upload it, then connect TQX
+and complete OAuth. To build and verify this ZIP locally:
+
+```bash
 bun run plugin:chatgpt:build
 bun run plugin:chatgpt:check
 ```
 
-Upload `dist/claude-plugin.zip` through Claude's plugin upload interface, or load
-the generated directory in Claude Code:
+### DeepSeek Harness
+
+[DeepSeek Harness](https://github.com/tqx-ai/tqx-ts/tree/main/plugins/dsh-plugin)
+uses a different plugin format: a bundle composed through Cordis patch rows. The
+`@tqx-ai/dsh-plugin` package connects the TQX MCP server and ships the TQX skills
+inside the package; `tqx-data`, `tqx-research`, and `tqx-trading` are copied from
+the Agent Plugin at build time rather than stored twice.
 
 ```bash
-claude --plugin-dir ./dist/claude-plugin
+bun run plugin:dsh:build   # stage dist/dsh-plugin
+bun run plugin:dsh:check
 ```
 
-For Antigravity, load or validate the generated `dist/antigravity-plugin/`
-directory (or distribute `dist/antigravity-plugin.zip`).
-
-In ChatGPT Work, use **Customize** → **Plugins** → **Add plugin** to upload
-`dist/chatgpt-plugin.zip`. Connect TQX and complete OAuth to use the MCP tools.
-
-`bun run build` generates all three distributions from the portable source.
-GitHub Releases include `tqx-claude-v<version>.zip`,
-`tqx-antigravity-v<version>.zip`, and `tqx-chatgpt-v<version>.zip`.
+Install it in DeepSeek Harness with **Plugins** > **Add plugin**, then store the
+TQX bearer token as the `TQX_MCP_ACCESS_TOKEN` credential reference. DSH's MCP
+client has no interactive OAuth flow, so the bundle waits for that credential
+instead of starting authorization; [`tqx-dsh-setup`](./plugins/dsh-plugin/skills/tqx-dsh-setup/SKILL.md)
+explains the diagnosis order.
 
 ## License
 

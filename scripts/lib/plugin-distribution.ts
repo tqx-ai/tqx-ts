@@ -177,7 +177,12 @@ export function jsonBytes(value: JsonObject): Uint8Array {
   return Buffer.from(`${JSON.stringify(value, null, 2)}\n`)
 }
 
-function readTree(directory: string, prefix: string, files: PluginFiles, source = false): void {
+export function readTree(
+  directory: string,
+  prefix: string,
+  files: PluginFiles,
+  source = false,
+): void {
   for (const name of readdirSync(directory).toSorted()) {
     if (source && ignoredSourceEntry(name)) continue
     const path = resolve(directory, name)

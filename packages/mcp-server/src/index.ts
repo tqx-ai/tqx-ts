@@ -1,24 +1,27 @@
 import { createApp } from './app'
+import { readReportHtml } from './apps/qube/backtest/resource'
+import { loadMcpConfig } from './config'
+import { buildPluginArchives } from './plugin-archives'
 import { getDefaultPluginSkills } from './skills'
 import { getLogger } from './utils/logger'
-import { readReportHtml } from './apps/qube/backtest/resource'
 
-const skills = await getDefaultPluginSkills()
-const app = createApp({ skills })
+const config = loadMcpConfig()
+const [skills, plugins] = await Promise.all([
+  getDefaultPluginSkills(),
+  buildPluginArchives({ resourceUrl: config.resourceUrl }),
+])
+const app = createApp({ config, skills, plugins })
 if (process.env.TQX_MCP_RESEARCH_BASE_URL !== undefined) await readReportHtml()
-const resourceUrl = process.env.TQX_MCP_RESOURCE_URL ?? ''
-const issuer = process.env.TQX_MCP_OAUTH_ISSUER ?? ''
-const allowedOrigins = (process.env.TQX_MCP_ALLOWED_ORIGINS ?? '')
-  .split(',')
-  .map((value) => value.trim())
-  .filter(Boolean)
 
 getLogger('server').info({
   event: 'mcp.config_loaded',
-  resourceUrl,
-  issuer,
-  allowedOriginCount: allowedOrigins.length,
+  resourceUrl: config.resourceUrl,
+  issuer: config.issuer,
+  allowedOriginCount: config.allowedOrigins.length,
   skillCount: skills.entries.length,
+  pluginVersion: plugins.claude.version,
+  claudePluginBytes: plugins.claude.bytes.byteLength,
+  antigravityPluginBytes: plugins.antigravity.bytes.byteLength,
 })
 
 export default {

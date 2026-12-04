@@ -14,8 +14,15 @@
 !packages/mcp-server/scripts/
 !packages/mcp-server/scripts/build-backtest-app.ts
 !packages/mcp-server/scripts/backtest-vite.ts
+!LICENSE
 !plugins/
 !plugins/agent-plugin/
+!plugins/agent-plugin/plugin.json
+!plugins/agent-plugin/mcp.json
+!plugins/agent-plugin/README.md
+!plugins/agent-plugin/com.openai/
+!plugins/agent-plugin/com.openai/assets/
+!plugins/agent-plugin/com.openai/assets/logo.png
 !plugins/agent-plugin/skills/
 !plugins/agent-plugin/skills/**
 plugins/agent-plugin/skills/**/.*

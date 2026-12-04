@@ -7,6 +7,7 @@ const lernaJson = readJson(resolve(root, 'lerna.json'))
 const sdkPackageJson = readJson(resolve(root, 'packages/sdk/package.json'))
 const cliPackageJson = readJson(resolve(root, 'packages/cli/package.json'))
 const agentPluginManifest = readJson(resolve(root, 'plugins/agent-plugin/plugin.json'))
+const dshPluginManifest = readJson(resolve(root, 'plugins/dsh-plugin/package.json'))
 const expectedVersion = rootPackageJson.version
 
 const versions = new Map([
@@ -15,6 +16,7 @@ const versions = new Map([
   ['packages/sdk/package.json', sdkPackageJson.version],
   ['packages/cli/package.json', cliPackageJson.version],
   ['plugins/agent-plugin/plugin.json', agentPluginManifest.version],
+  ['plugins/dsh-plugin/package.json', dshPluginManifest.version],
 ])
 
 for (const [file, version] of versions) {
@@ -28,6 +30,7 @@ for (const [name, packageJson] of [
   ['root', rootPackageJson],
   ['SDK', sdkPackageJson],
   ['CLI', cliPackageJson],
+  ['DSH plugin', dshPluginManifest],
 ] as const) {
   if (packageJson.license !== 'GPL-3.0-only') {
     throw new Error(`${name} package license must be GPL-3.0-only`)

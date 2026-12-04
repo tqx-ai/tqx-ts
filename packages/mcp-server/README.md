@@ -49,8 +49,25 @@ with your full MCP server URL. Paste the prompt into the client you want to conn
 如果当前会话无法代为配置，请用一句话说明卡在哪，只给我当前需要做的一步。优先告诉我在界面里点哪里。只有这一步必须用终端时，才给一条可直接运行的命令，等我完成后再继续。
 ```
 
-The [source guide](src/assets/mcp/setup.md) links to the client-specific instructions.
-The served guides use `TQX_MCP_RESOURCE_URL` as the connection URL.
+The [source guide](src/assets/mcp/setup.md) includes setup steps for Codex, Claude,
+Antigravity, and other clients. The server fills in its MCP resource URL and plugin
+download URLs when serving the guide.
+
+| Download                           | Attachment filename              | MCP configuration |
+| :--------------------------------- | :------------------------------- | :---------------- |
+| `GET /mcp/plugins/claude.zip`      | `tqx-claude-v<version>.zip`      | `.mcp.json`       |
+| `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
+
+At startup the server builds both archives from `plugins/agent-plugin` and
+`LICENSE`, then holds them in memory. Both MCP configurations use
+`TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
+headers. The bundled READMEs show the configured resource URL. Downloads are
+public and cacheable for five minutes.
+
+CI and the release workflow validate both archives with the native plugin CLIs.
+With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
+workspace root. The command builds the ZIPs with the server's archive builder,
+extracts them into a temporary directory, and runs each CLI's strict validator.
 
 ### Migrate from the TQX CLI
 

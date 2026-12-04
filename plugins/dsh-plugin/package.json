@@ -1,0 +1,46 @@
+{
+  "name": "@tqx-ai/dsh-plugin",
+  "version": "0.9.0-beta.5",
+  "description": "Connects the TQX MCP server to DeepSeek Harness and ships the TQX skills inside the bundle.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "research",
+    "skills",
+    "tqx",
+    "trading"
+  ],
+  "homepage": "https://docs.tqx.ai",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tqx-ai/tqx-ts.git",
+    "directory": "plugins/dsh-plugin"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "skills",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
