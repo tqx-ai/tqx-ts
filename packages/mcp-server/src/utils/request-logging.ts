@@ -2,6 +2,7 @@ import type { McpServer, Server } from '@modelcontextprotocol/server'
 import { isJSONRPCResponse } from '@modelcontextprotocol/server'
 import { Hono, type Context, type Next } from 'hono'
 
+import { PLUGIN_ROUTES } from '../plugin-archives'
 import { readClientDistribution } from './client-distribution'
 import { getLogger, logContext, logLabel, type LogContext } from './logger'
 
@@ -15,7 +16,7 @@ const publicLoggedPaths = new Set([
   '/mcp/setup/claude-code.md',
   '/mcp/setup/claude-desktop.md',
   '/mcp/setup/generic.md',
-  '/mcp/plugins/claude.zip',
+  ...Object.values(PLUGIN_ROUTES),
 ])
 
 /** Normalize HTTP paths in logs without retaining arbitrary unmatched routes. */

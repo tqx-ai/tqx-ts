@@ -49,19 +49,20 @@ with your full MCP server URL. Paste the prompt into the client you want to conn
 如果当前会话无法代为配置，请用一句话说明卡在哪，只给我当前需要做的一步。优先告诉我在界面里点哪里。只有这一步必须用终端时，才给一条可直接运行的命令，等我完成后再继续。
 ```
 
-The [source guide](src/assets/mcp/setup.md) inlines the primary setup steps for Codex,
-Claude Code, Claude Desktop / web, and generic clients on the first hop, and links to
-the client-specific sub-guides for extended details (such as DCR fallback). The served
-guides inject `TQX_MCP_RESOURCE_URL` and the same-origin Claude plugin ZIP download URL
-(`<TQX_MCP_RESOURCE_URL>/plugins/claude.zip`).
+The [source guide](src/assets/mcp/setup.md) includes setup steps for Codex, Claude,
+Antigravity, and other clients. The server fills in its MCP resource URL and plugin
+download URLs when serving the guide.
 
-`GET /mcp/plugins/claude.zip` serves a deterministic, version-matched Claude plugin ZIP
-built from `plugins/agent-plugin` and `LICENSE`, with `.mcp.json` wired to the server's
-configured `TQX_MCP_RESOURCE_URL` (preserving `?tqx_distribution=agent-plugin` and the
-skill bundle headers). The archive is validated at startup in `src/index.ts`, cached in
-memory, and exposed publicly (`Content-Type: application/zip`,
-`Content-Disposition: attachment; filename="tqx-claude-v<version>.zip"`, 5-minute public
-cache) without requiring OAuth or GitHub Release availability.
+| Download                           | Attachment filename              | MCP configuration |
+| :--------------------------------- | :------------------------------- | :---------------- |
+| `GET /mcp/plugins/claude.zip`      | `tqx-claude-v<version>.zip`      | `.mcp.json`       |
+| `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
+
+At startup the server builds both archives from `plugins/agent-plugin` and
+`LICENSE`, then holds them in memory. Both MCP configurations use
+`TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
+headers. The bundled READMEs show the configured resource URL. Downloads are
+public and cacheable for five minutes.
 
 ### Migrate from the TQX CLI
 

@@ -194,33 +194,28 @@ your TQX account. On Team and Enterprise plans, an organization Owner adds the
 connector before members connect their own accounts. See
 [adding a connector by URL](https://claude.com/docs/connectors/custom/add-unlisted.md#add-a-connector-by-url).
 
-To build and verify the Claude, Antigravity, and ChatGPT plugin distributions:
+The TQX MCP server provides the [Claude ZIP](https://www.tqx.ai/mcp/plugins/claude.zip)
+and [Antigravity ZIP](https://www.tqx.ai/mcp/plugins/antigravity.zip). Each archive
+includes the TQX skills and the MCP connection for the server that hosts it.
+
+Upload the Claude ZIP through Claude's plugin upload interface, or extract it
+to `tqx-claude-plugin` and load that directory in Claude Code:
 
 ```bash
-bun run plugin:claude:build
-bun run plugin:claude:check
-bun run plugin:antigravity:build
-bun run plugin:antigravity:check
+claude --plugin-dir ./tqx-claude-plugin
+```
+
+For Antigravity, extract the ZIP and load the directory using the
+[Antigravity plugin guide](https://antigravity.google/docs/plugins.md).
+
+Get `tqx-chatgpt-v<version>.zip` from GitHub Releases. In ChatGPT Work, use
+**Customize** → **Plugins** → **Add plugin** to upload it, then connect TQX
+and complete OAuth. To build and verify this ZIP locally:
+
+```bash
 bun run plugin:chatgpt:build
 bun run plugin:chatgpt:check
 ```
-
-Upload `dist/claude-plugin.zip` through Claude's plugin upload interface, or load
-the generated directory in Claude Code:
-
-```bash
-claude --plugin-dir ./dist/claude-plugin
-```
-
-For Antigravity, load or validate the generated `dist/antigravity-plugin/`
-directory (or distribute `dist/antigravity-plugin.zip`).
-
-In ChatGPT Work, use **Customize** → **Plugins** → **Add plugin** to upload
-`dist/chatgpt-plugin.zip`. Connect TQX and complete OAuth to use the MCP tools.
-
-`bun run build` generates all three distributions from the portable source.
-GitHub Releases include `tqx-claude-v<version>.zip`,
-`tqx-antigravity-v<version>.zip`, and `tqx-chatgpt-v<version>.zip`.
 
 ### DeepSeek Harness
 

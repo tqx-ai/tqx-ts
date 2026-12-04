@@ -62,6 +62,13 @@ do not ask for an API key, and do not skip OAuth.
   connector fallback briefly if Plugins upload is unavailable).
 - Full guide: [Claude Desktop or Claude on the web](./setup/claude-desktop.md)
 
+### Antigravity
+
+- Download [tqx-antigravity.zip]({{ANTIGRAVITY_PLUGIN_URL}}) and extract it. It includes
+  the TQX skills and the MCP configuration for `{{MCP_URL}}`.
+- Follow the [Antigravity plugin guide](https://antigravity.google/docs/plugins.md) to
+  load the extracted plugin, then connect to TQX and complete OAuth in the browser.
+
 ### Other clients
 
 - Open the client's remote MCP or connector settings, add a Streamable HTTP server named

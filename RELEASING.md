@@ -120,8 +120,9 @@ git push origin v<version>
 ```
 
 Pushing `v<version>` triggers GitHub Actions. Monitor the workflow to completion before proceeding.
-The GitHub Release includes `tqx-cli-<version>.tgz` and the versioned `tqx-claude`,
-`tqx-antigravity`, and `tqx-chatgpt` ZIPs. Standalone binaries and their gzip copies use the
+The GitHub Release includes `tqx-cli-<version>.tgz` and `tqx-chatgpt-v<version>.zip`.
+The deployed [MCP server](packages/mcp-server/README.md) serves the Claude and Antigravity ZIPs
+for its own version. Standalone binaries and their gzip copies use the
 `tqx-cli-v` prefix. For published install guides and older CLIs, the workflow also publishes
 both files under their original `tqx-v` names. It covers every binary filename in `SHA256SUMS` and
 runs `scripts/verify-release-assets.ts` plus the Node.js differential suite

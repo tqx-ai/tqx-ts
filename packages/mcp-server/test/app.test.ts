@@ -109,6 +109,7 @@ describe('MCP server', () => {
     const expectedPluginUrl = `${testConfig.resourceUrl}/plugins/claude.zip`
     expect(index).toContain(testConfig.resourceUrl)
     expect(index).toContain(expectedPluginUrl)
+    expect(index).toContain(`${testConfig.resourceUrl}/plugins/antigravity.zip`)
     expect(index).not.toContain('https://web.example.test/mcp')
     expect(index).not.toMatch(/\{\{[A-Z0-9_]+\}\}/)
 

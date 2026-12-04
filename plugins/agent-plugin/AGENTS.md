@@ -261,24 +261,16 @@ verification. Build the native distribution separately from the canonical
 package; do not replace our schema or relocate its MCP configuration. Root
 contributor `AGENTS.md` is not an Antigravity plugin rule.
 
-Run these commands from the workspace root:
-
-```bash
-bun run plugin:antigravity:build
-bun run plugin:antigravity:check
-```
-
-The builder in `scripts/build-antigravity-plugin.ts` uses
-`scripts/lib/antigravity-plugin.ts` (sharing packaging utilities with
-`scripts/lib/claude-plugin.ts` via `scripts/lib/plugin-distribution.ts`) to
-produce `dist/antigravity-plugin/` and `dist/antigravity-plugin.zip`. It maps
+The MCP server generates the native ZIP at startup and serves it at
+`/mcp/plugins/antigravity.zip`. The builder in
+`packages/mcp-server/src/plugin-archives.ts` maps
 `name`, `version`, `description`, `author` (`name` and `url`), `homepage`, and
 `repository` from the canonical manifest, maps `displayName`, `logo`
 (`assets/logo.png`), and the first three `defaultPrompt` entries
 (`suggestedPrompts`) from `com.openai.interface`, converts `mcp.json` to
-`mcp_config.json`, and copies `skills/`, `README.md`, and `LICENSE` unchanged.
-Validate the generated directory with `agy plugin validate`; evaluate the
-documented multi-tool warnings separately from errors.
+`mcp_config.json`, and bundles `skills/`, `README.md`, and `LICENSE`. The MCP
+configuration and bundled README use the server's configured resource URL.
+Validate the extracted download with `agy plugin validate --strict <directory>`.
 
 ### Hermes
 
@@ -473,41 +465,18 @@ The canonical source keeps its portable layout and provides a shared product
 README. The native distribution is generated separately; it does not rely on
 Claude Code's manifestless discovery or the directory's skills-only exception.
 
-Run these commands from the workspace root:
+The MCP server generates the Claude ZIP at startup and serves it at
+`/mcp/plugins/claude.zip`. The builder in
+`packages/mcp-server/src/plugin-archives.ts` bundles the skills, shared README,
+logo, and workspace license. It sets the MCP configuration and README address
+from the deployment's resource URL. It excludes local hidden files, caches, and
+system files, rejects symbolic links, and uses fixed ZIP timestamps.
 
-```bash
-bun run plugin:claude:build
-bun run plugin:claude:check
-```
-
-The builder in `scripts/build-claude-plugin.ts` uses
-`scripts/lib/claude-plugin.ts` to produce `dist/claude-plugin/` and
-`dist/claude-plugin.zip`. It copies skill files, their supporting resources,
-the shared README, the selected logo, and the workspace license. Source files
-are never rewritten; only the native manifest and MCP configuration are
-transformed. Local hidden files, caches, and system files are excluded, and
-symbolic links are rejected. ZIP entries have fixed timestamps so identical
-sources produce identical archives. Generated output stays ignored by Git.
-
-`bun run build` generates the distribution. `bun run pack:check` verifies that
-both the directory and ZIP match their current sources, including resource
-contents and file lists. The focused tests in
-`scripts/test/claude-plugin.test.ts` run with the workspace unit suite. The
-release workflow stages a versioned `tqx-claude-v<version>.zip`
-alongside the npm and standalone CLI artifacts.
-
-Load the generated directory with `claude --plugin-dir ./dist/claude-plugin`,
-or upload its ZIP through Claude's plugin interface. Run
-`claude plugin validate --strict ./dist/claude-plugin` against the generated
-artifact before distribution. Native validation does not establish live OAuth,
-trading, Python execution, or directory eligibility; surface tests and portal
-checks remain separate. Do not commit a second maintained copy of the skills,
-version, or native metadata.
-
-On the review date, the generated artifact passed strict native validation with
-the official Claude Code CLI 2.1.326. The validator discovered the `tqx` HTTP
-server and all three skills. Live OAuth, trading, and portal submission were
-not performed.
+The workspace unit suite verifies both downloads in
+`packages/mcp-server/test/plugin-archives.test.ts`. Upload the Claude ZIP through
+Claude's plugin interface, or extract it and use `claude --plugin-dir <directory>`.
+Use `claude plugin validate --strict <directory>` to check the extracted download.
+Keep skills, versions, and native metadata derived from the canonical source.
 
 ### Extension maintenance rules
 

@@ -1,16 +1,16 @@
 import { createApp } from './app'
 import { readReportHtml } from './apps/qube/backtest/resource'
-import { buildClaudePluginArchive } from './claude-plugin'
 import { loadMcpConfig } from './config'
+import { buildPluginArchives } from './plugin-archives'
 import { getDefaultPluginSkills } from './skills'
 import { getLogger } from './utils/logger'
 
 const config = loadMcpConfig()
-const [skills, claudePlugin] = await Promise.all([
+const [skills, plugins] = await Promise.all([
   getDefaultPluginSkills(),
-  buildClaudePluginArchive({ resourceUrl: config.resourceUrl }),
+  buildPluginArchives({ resourceUrl: config.resourceUrl }),
 ])
-const app = createApp({ config, skills, claudePlugin })
+const app = createApp({ config, skills, plugins })
 if (process.env.TQX_MCP_RESEARCH_BASE_URL !== undefined) await readReportHtml()
 
 getLogger('server').info({
@@ -19,8 +19,9 @@ getLogger('server').info({
   issuer: config.issuer,
   allowedOriginCount: config.allowedOrigins.length,
   skillCount: skills.entries.length,
-  claudePluginVersion: claudePlugin.version,
-  claudePluginBytes: claudePlugin.bytes.byteLength,
+  claudePluginVersion: plugins.claude.version,
+  claudePluginBytes: plugins.claude.bytes.byteLength,
+  antigravityPluginBytes: plugins.antigravity.bytes.byteLength,
 })
 
 export default {

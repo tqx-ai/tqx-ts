@@ -65,30 +65,6 @@ jobs:
       - name: Build SDK and CLI
         run: bun run build
 
-      - name: Install Antigravity CLI
-        shell: bash
-        run: |
-          curl -fsSL https://antigravity.google/cli/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Validate Antigravity plugin
-        shell: bash
-        run: |
-          agy --version
-          agy plugin validate --strict ./dist/antigravity-plugin
-
-      - name: Install Claude Code CLI
-        shell: bash
-        run: |
-          curl -fsSL https://claude.ai/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Validate Claude plugin
-        shell: bash
-        run: |
-          claude --version
-          claude plugin validate --strict ./dist/claude-plugin
-
       - name: Pack npm tarballs with Bun
         shell: bash
         run: |
@@ -115,13 +91,11 @@ jobs:
           path: release-npm-dsh/*.tgz
           if-no-files-found: error
 
-      - name: Stage plugin ZIPs
+      - name: Stage ChatGPT plugin ZIP
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          for plugin in claude antigravity chatgpt; do
-            cp "dist/${plugin}-plugin.zip" "release-artifacts/tqx-${plugin}-v${version}.zip"
-          done
+          cp dist/chatgpt-plugin.zip "release-artifacts/tqx-chatgpt-v${version}.zip"
 
       - name: Compile Linux standalone binaries
         shell: bash
@@ -259,7 +233,7 @@ jobs:
       - name: Flatten downloaded release artifacts
         shell: bash
         run: |
-          find release-assets -mindepth 2 -type f \( -name 'tqx-cli-v*' -o -name 'tqx-cli-*.tgz' -o -name 'tqx-*-v*.zip' \) -exec cp {} release-assets/ \;
+          find release-assets -mindepth 2 -type f \( -name 'tqx-cli-v*' -o -name 'tqx-cli-*.tgz' -o -name 'tqx-chatgpt-v*.zip' \) -exec cp {} release-assets/ \;
           find release-assets -mindepth 2 -type f -delete
           find release-assets -mindepth 1 -type d -empty -delete
 
@@ -436,25 +410,9 @@ jobs:
           cat > release-notes.md <<'EOF'
           TQX plugins and CLI installers for version **__VERSION__**. The SDK is available on npm as `@tqx-ai/sdk`.
 
-          ### ChatGPT and Antigravity plugins
+          ### ChatGPT plugin
 
           - ChatGPT Work accepts [tqx-chatgpt-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-chatgpt-v__VERSION__.zip) through the Add plugin dialog.
-          - Antigravity users can download [tqx-antigravity-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-antigravity-v__VERSION__.zip).
-
-          ### Claude plugin
-
-          Download [tqx-claude-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-claude-v__VERSION__.zip) from this release.
-          It includes TQX skills and the MCP connection configuration.
-
-          Upload the ZIP through Claude's plugin upload interface, or extract it and load it in Claude Code:
-
-          ```bash
-          unzip tqx-claude-v__VERSION__.zip -d tqx-claude-plugin
-          claude --plugin-dir ./tqx-claude-plugin
-          ```
-
-          In Claude Code, run `/mcp` to connect TQX and complete authentication, then run
-          `/tqx-agent-plugin:tqx-setup` to get started. The `--plugin-dir` option loads the plugin for that session.
 
           ### Standalone CLI binaries
 
@@ -499,7 +457,7 @@ jobs:
           const section = changelog.slice(start, end === -1 ? undefined : end).trim()
             .replaceAll('(QUBE_NEXT_MIGRATION.md)', `(https://github.com/${process.env.GITHUB_REPOSITORY}/blob/${process.env.NOTES_REF}/QUBE_NEXT_MIGRATION.md)`)
           const notes = readFileSync('release-notes.md', 'utf8')
-          writeFileSync('release-notes.md', notes.replace('### ChatGPT and Antigravity plugins', `${section}\n\n### ChatGPT and Antigravity plugins`))
+          writeFileSync('release-notes.md', notes.replace('### ChatGPT plugin', `${section}\n\n### ChatGPT plugin`))
           NODE
 
           if grep -Eq '__TAG__|__VERSION__|__CHANGELOG_URL__|__DOWNLOADS_URL__|\$\{(tag|version|changelog_url|downloads_url)\}' release-notes.md; then

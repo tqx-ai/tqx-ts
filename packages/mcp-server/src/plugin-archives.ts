@@ -9,15 +9,20 @@ export const PLUGIN_SOURCE_DIRECTORY = fileURLToPath(
   new URL('../../../plugins/agent-plugin', import.meta.url),
 )
 export const PLUGIN_LICENSE_FILE = fileURLToPath(new URL('../../../LICENSE', import.meta.url))
-export const CLAUDE_PLUGIN_ROUTE = '/mcp/plugins/claude.zip'
+export const PLUGIN_ROUTES = {
+  claude: '/mcp/plugins/claude.zip',
+  antigravity: '/mcp/plugins/antigravity.zip',
+} as const
 
-export interface ClaudePluginArchive {
+export type PluginTarget = keyof typeof PLUGIN_ROUTES
+
+export interface PluginArchive {
   readonly version: string
   readonly filename: string
   readonly bytes: Uint8Array
 }
 
-export interface BuildClaudePluginOptions {
+interface BuildPluginOptions {
   readonly resourceUrl: string
   readonly sourceDirectory?: string
   readonly licenseFile?: string
@@ -31,6 +36,7 @@ const openAiInterfaceSchema = v.looseObject({
   privacyPolicyURL: v.optional(nonEmptyString),
   termsOfServiceURL: v.optional(nonEmptyString),
   logo: v.optional(nonEmptyString),
+  defaultPrompt: v.optional(v.array(nonEmptyString)),
 })
 
 const canonicalManifestSchema = v.looseObject({
@@ -40,6 +46,7 @@ const canonicalManifestSchema = v.looseObject({
   description: nonEmptyString,
   author: v.looseObject({
     name: nonEmptyString,
+    url: v.optional(nonEmptyString),
   }),
   homepage: v.optional(nonEmptyString),
   repository: v.optional(nonEmptyString),
@@ -63,7 +70,7 @@ const canonicalMcpSchema = v.looseObject({
   mcpServers: v.record(nonEmptyString, mcpServerEntrySchema),
 })
 
-const metadataFields = [
+const claudeMetadataFields = [
   'name',
   'version',
   'description',
@@ -74,7 +81,7 @@ const metadataFields = [
   'keywords',
 ] as const
 
-const presentationFieldMap = [
+const claudePresentationFields = [
   ['displayName', 'displayName'],
   ['supportURL', 'supportUrl'],
   ['privacyPolicyURL', 'privacyPolicyUrl'],
@@ -155,15 +162,14 @@ function jsonBytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
 }
 
-function buildPluginServerUrl(resourceUrl: string, canonicalUrl: string): string {
-  const canonical = new URL(canonicalUrl)
+function buildPluginServerUrl(resourceUrl: string, canonical: URL): string {
   if (
     canonical.protocol !== 'https:' ||
     canonical.username ||
     canonical.password ||
     canonical.hash
   ) {
-    throw new Error(`Canonical MCP server URL must be HTTPS without credentials: ${canonicalUrl}`)
+    throw new Error(`Canonical MCP server URL must be HTTPS without credentials: ${canonical.href}`)
   }
   const target = new URL(resourceUrl)
   if (
@@ -180,19 +186,19 @@ function buildPluginServerUrl(resourceUrl: string, canonicalUrl: string): string
   return target.href
 }
 
-/** Resolve the same-origin Claude plugin download URL alongside the MCP endpoint. */
-export function resolveClaudePluginUrl(resourceUrl: string): string {
+/** Resolve the download URL alongside the public MCP endpoint. */
+export function resolvePluginUrl(resourceUrl: string, target: PluginTarget): string {
   const url = new URL(resourceUrl)
   url.search = ''
   url.hash = ''
-  url.pathname = `${url.pathname.replace(/\/$/, '')}/plugins/claude.zip`
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/plugins/${target}.zip`
   return url.href
 }
 
-/** Build a deterministic Claude plugin ZIP wired to the server's configured MCP resource URL. */
-export async function buildClaudePluginArchive(
-  options: BuildClaudePluginOptions,
-): Promise<ClaudePluginArchive> {
+/** Build the native plugin ZIPs from one snapshot of the portable source. */
+export async function buildPluginArchives(
+  options: BuildPluginOptions,
+): Promise<Record<PluginTarget, PluginArchive>> {
   const source = await realpath(options.sourceDirectory ?? PLUGIN_SOURCE_DIRECTORY)
   const licensePath = options.licenseFile ?? PLUGIN_LICENSE_FILE
   const decoder = new TextDecoder()
@@ -208,39 +214,71 @@ export async function buildClaudePluginArchive(
   const mcp = v.parse(canonicalMcpSchema, JSON.parse(decoder.decode(mcpBytes)))
   const presentation = manifest.extensions['com.openai'].interface
 
-  const native: Record<string, unknown> = {}
-  for (const field of metadataFields) {
-    if (manifest[field] !== undefined) native[field] = manifest[field]
+  const claudeManifest: Record<string, unknown> = {}
+  for (const field of claudeMetadataFields) {
+    if (manifest[field] !== undefined) claudeManifest[field] = manifest[field]
   }
-  for (const [from, to] of presentationFieldMap) {
-    if (presentation[from] !== undefined) native[to] = presentation[from]
+  for (const [from, to] of claudePresentationFields) {
+    if (presentation[from] !== undefined) claudeManifest[to] = presentation[from]
   }
+
+  const antigravityManifest: Record<string, unknown> = {
+    name: manifest.name,
+    version: manifest.version,
+    description: manifest.description,
+    displayName: presentation.displayName,
+    author: { name: manifest.author.name, url: manifest.author.url },
+    homepage: manifest.homepage,
+    repository: manifest.repository,
+  }
+  const suggestedPrompts = presentation.defaultPrompt?.slice(0, 3)
+  if (suggestedPrompts?.length) antigravityManifest.suggestedPrompts = suggestedPrompts
 
   const files: Record<string, Uint8Array> = {}
   if (presentation.logo !== undefined) {
-    const iconName = basename(presentation.logo)
-    native.icon = `./assets/${iconName}`
-    files[`assets/${iconName}`] = await readContainedFile(source, presentation.logo)
+    const logoPath = `assets/${basename(presentation.logo)}`
+    claudeManifest.icon = `./${logoPath}`
+    antigravityManifest.logo = logoPath
+    files[logoPath] = await readContainedFile(source, presentation.logo)
   }
 
-  const servers: Record<string, unknown> = {}
+  const claudeServers: Record<string, unknown> = {}
+  const antigravityServers: Record<string, unknown> = {}
+  let readme = decoder.decode(readmeBytes)
   for (const [name, entry] of Object.entries(mcp.mcpServers)) {
-    const url = buildPluginServerUrl(options.resourceUrl, entry.url)
-    servers[name] = entry.headers
-      ? { type: 'http', url, headers: entry.headers }
-      : { type: 'http', url }
+    const canonical = new URL(entry.url)
+    const url = buildPluginServerUrl(options.resourceUrl, canonical)
+    claudeServers[name] = { type: 'http', url, headers: entry.headers }
+    antigravityServers[name] = { url, headers: entry.headers }
+    if (name === 'tqx') {
+      canonical.search = ''
+      readme = readme.replaceAll(`\`${canonical.href}\``, () => `\`${options.resourceUrl}\``)
+    }
   }
 
   await collectSkills(source, files)
-
-  files['.claude-plugin/plugin.json'] = jsonBytes(native)
-  files['.mcp.json'] = jsonBytes({ mcpServers: servers })
-  files['README.md'] = readmeBytes
+  files['README.md'] = new TextEncoder().encode(readme)
   files.LICENSE = licenseBytes
 
+  const version = manifest.version
   return {
-    version: manifest.version,
-    filename: `tqx-claude-v${manifest.version}.zip`,
-    bytes: createDeterministicZip(files),
+    claude: {
+      version,
+      filename: `tqx-claude-v${version}.zip`,
+      bytes: createDeterministicZip({
+        ...files,
+        '.claude-plugin/plugin.json': jsonBytes(claudeManifest),
+        '.mcp.json': jsonBytes({ mcpServers: claudeServers }),
+      }),
+    },
+    antigravity: {
+      version,
+      filename: `tqx-antigravity-v${version}.zip`,
+      bytes: createDeterministicZip({
+        ...files,
+        'plugin.json': jsonBytes(antigravityManifest),
+        'mcp_config.json': jsonBytes({ mcpServers: antigravityServers }),
+      }),
+    },
   }
 }
