@@ -4,6 +4,58 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.10.0-beta.1 - 2026-12-04
+
+### Added
+
+- Publish `@tqx-ai/dsh-plugin` for DeepSeek Harness with the TQX MCP connection and bundled
+  setup, data, research, and trading skills.
+- Add inline MCP setup instructions for Claude Code and Claude Desktop, including OAuth,
+  reconnect, and verification steps.
+
+### Changed
+
+- Serve the Claude and Antigravity plugin ZIPs directly from the MCP server. Each archive
+  points to the MCP endpoint of the environment that serves it.
+- Validate both hosted plugin archives with the native Claude Code and Antigravity CLIs in
+  CI and release builds. The GitHub Release continues to carry the ChatGPT plugin ZIP.
+
+## 0.9.0 - 2026-12-03
+
+This stable release includes the changes previewed in 0.9.0-beta.1 through 0.9.0-beta.5, plus
+multi-account trading access and MCP client setup guides.
+
+### Added
+
+- Support multi-account `agentId` selection across SDK trading methods, CLI trading subcommands,
+  and MCP trading tools.
+- Add the `tqx_trading_access` MCP tool, and enhance SDK `verify()` and CLI `status` to report
+  verification messages and `trading_access` without activating pending agents.
+- Add MCP server client connection setup guides (`setup.md`, Claude Code, Claude Desktop, Codex,
+  and generic clients) covering direct browser OAuth launch, CIMD registration, and DCR fallback.
+- Add the interactive Qube Backtest App (`tqx_open_backtest_view`) with equity charts, metrics,
+  frozen parameters, paginated results, saved curve samples, historical card recovery, and
+  **View details** / **Open in browser** links.
+- Add strategy and factor source resources, paged research resource discovery, the
+  `inspect_strategy` prompt, anonymous MCP discovery, and OAuth challenges for authenticated tools.
+- Expose bundled skills through the MCP Skills extension for URL-only connections, and ship
+  versioned Claude, Antigravity, and ChatGPT plugin ZIPs with strict CLI validation.
+- Add automated skill size checks (`bun run skills:size:check`) and cross-sectional strategy
+  guidance in the `tqx-research` skill.
+
+### Changed
+
+- Publish the SDK and CLI on npm's `latest` channel and announce v0.9.0 as a stable GitHub Release.
+- Publish standalone CLI binaries and gzip assets with the `tqx-cli-v` prefix while keeping the
+  original `tqx-v` filenames available for existing install guides and older CLIs.
+- Synchronize plugin and marketplace versions with the MCP skill bundle version header.
+
+### Fixed
+
+- Add selection styling for axis labels in the Qube Backtest App report.
+- Display an empty chart state when a backtest response has no equity values.
+- Include `tsconfig.json` in the MCP server Docker build context.
+
 ## 0.9.0-beta.5 - 2026-12-01
 
 ### Changed
