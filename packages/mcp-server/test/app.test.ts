@@ -114,6 +114,8 @@ describe('MCP server', () => {
       `curl -fsSL '${testConfig.resourceUrl}/plugins/antigravity.zip' -o tqx-antigravity.zip`,
     )
     expect(index).toContain('agy plugin install ./tqx-antigravity-plugin')
+    expect(index).toContain('### ChatGPT Work')
+    expect(index).toContain(`[tqx-chatgpt.zip](${testConfig.resourceUrl}/plugins/chatgpt.zip)`)
     expect(index).not.toContain('https://web.example.test/mcp')
     expect(index).not.toMatch(/\{\{[A-Z0-9_]+\}\}/)
 

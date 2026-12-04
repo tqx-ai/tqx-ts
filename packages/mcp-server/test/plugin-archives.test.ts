@@ -38,13 +38,16 @@ function tempDir(prefix: string): string {
   return dir
 }
 
-describe('Hosted native plugin ZIPs', () => {
-  it.each(['claude', 'antigravity'] as const)(
-    'serves a public, version-matched %s ZIP wired to resourceUrl',
+describe('Hosted plugin ZIPs', () => {
+  it.each(Object.keys(PLUGIN_ROUTES) as Array<keyof typeof PLUGIN_ROUTES>)(
+    'serves a public, version-matched %s ZIP configured for UAT',
     async (target) => {
       const uatConfig = {
         ...testConfig,
         resourceUrl: 'https://tqxtest.uatpandaai.com/mcp',
+        pluginName: 'tqx-uat-plugin',
+        displayName: 'TQX UAT',
+        webBaseUrl: 'https://web.uat.example.test',
         allowedHosts: ['tqxtest.uatpandaai.com'],
       }
       const app = createApp({
@@ -58,7 +61,7 @@ describe('Hosted native plugin ZIPs', () => {
 
       const manifest = JSON.parse(
         readFileSync(resolve(PLUGIN_SOURCE_DIRECTORY, 'plugin.json'), 'utf8'),
-      ) as { version: string; name: string }
+      )
 
       const route = PLUGIN_ROUTES[target]
       const response = await app.request(`https://tqxtest.uatpandaai.com${route}`, {
@@ -79,24 +82,69 @@ describe('Hosted native plugin ZIPs', () => {
 
       const entries = unzipSync(bytes)
       const isClaude = target === 'claude'
+      const isChatgpt = target === 'chatgpt'
       const pluginPath = isClaude ? '.claude-plugin/plugin.json' : 'plugin.json'
-      const mcpPath = isClaude ? '.mcp.json' : 'mcp_config.json'
+      const mcpPath = { claude: '.mcp.json', antigravity: 'mcp_config.json', chatgpt: 'mcp.json' }[
+        target
+      ]
       const pluginJson = JSON.parse(Buffer.from(entries[pluginPath]!).toString())
       const mcpJson = JSON.parse(Buffer.from(entries[mcpPath]!).toString())
+      expect(pluginJson.homepage).toBe(uatConfig.webBaseUrl)
+      expect(pluginJson.author.url).toBe(uatConfig.webBaseUrl)
 
-      expect(pluginJson).toMatchObject({
-        name: manifest.name,
-        version: manifest.version,
-        displayName: 'TQX',
-        ...(isClaude ? { icon: './assets/logo.png' } : { logo: 'assets/logo.png' }),
-      })
-      expect(pluginJson).not.toHaveProperty('$schema')
-      expect(pluginJson).not.toHaveProperty('extensions')
+      if (isChatgpt) {
+        expect(pluginJson.name).toBe(uatConfig.pluginName)
+        expect(pluginJson.version).toBe(manifest.version)
+        expect(pluginJson.extensions['com.openai'].interface).toMatchObject({
+          displayName: 'TQX UAT',
+          shortDescription: 'Invest and trade with TQX UAT',
+          longDescription: expect.stringContaining('your TQX UAT account'),
+          websiteURL: uatConfig.webBaseUrl,
+          supportURL: 'https://docs.tqx.ai/more/contact-us',
+          privacyPolicyURL: `${uatConfig.webBaseUrl}/auth/privacy-policy`,
+          termsOfServiceURL: `${uatConfig.webBaseUrl}/auth/user-agreement`,
+        })
+        const { onboardingSkill, interface: presentation } = manifest.extensions['com.openai']
+        for (const path of [
+          presentation.composerIcon,
+          presentation.composerIconDark,
+          presentation.logo,
+          presentation.logoDark,
+        ]) {
+          expect(Buffer.from(entries[path.slice(2)]!)).toEqual(
+            readFileSync(join(PLUGIN_SOURCE_DIRECTORY, path)),
+          )
+        }
+        expect(pluginJson.extensions['com.openai'].onboardingSkill).toBe(onboardingSkill)
+        expect(
+          Object.keys(entries)
+            .filter((path) => !path.includes('/'))
+            .toSorted(),
+        ).toEqual(['LICENSE', 'README.md', 'mcp.json', 'plugin.json'])
+      } else {
+        expect(pluginJson).toMatchObject({
+          name: uatConfig.pluginName,
+          version: manifest.version,
+          displayName: 'TQX UAT',
+          ...(isClaude ? { icon: './assets/logo.png' } : { logo: 'assets/logo.png' }),
+        })
+        expect(pluginJson).not.toHaveProperty('$schema')
+        expect(pluginJson).not.toHaveProperty('extensions')
+        expect(entries).toHaveProperty('assets/logo.png')
+        if (isClaude) {
+          expect(pluginJson.privacyPolicyUrl).toBe(`${uatConfig.webBaseUrl}/auth/privacy-policy`)
+          expect(pluginJson.termsOfServiceUrl).toBe(`${uatConfig.webBaseUrl}/auth/user-agreement`)
+        }
+      }
 
       expect(mcpJson).toEqual({
+        ...(isChatgpt
+          ? { $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json' }
+          : {}),
         mcpServers: {
           tqx: {
             ...(isClaude ? { type: 'http' } : {}),
+            ...(isChatgpt ? { type: 'streamable-http' } : {}),
             url: 'https://tqxtest.uatpandaai.com/mcp?tqx_distribution=agent-plugin',
             headers: {
               'X-TQX-Distribution': 'agent-plugin',
@@ -109,15 +157,23 @@ describe('Hosted native plugin ZIPs', () => {
       const readme = Buffer.from(entries['README.md']!).toString('utf8')
       expect(readme).toContain(`\`${uatConfig.resourceUrl}\``)
       expect(readme).not.toContain('https://www.tqx.ai/mcp')
+      expect(readme).toContain(`${uatConfig.webBaseUrl}/auth/privacy-policy`)
+      const setup = Buffer.from(entries['skills/tqx-setup/SKILL.md']!).toString()
+      expect(setup).toContain(uatConfig.resourceUrl)
+      const authentication = Buffer.from(
+        entries['skills/tqx-data/references/authentication.md']!,
+      ).toString()
+      expect(authentication).toContain(`${uatConfig.webBaseUrl}/user-center?tab=dev-settings`)
+      expect(authentication).not.toContain('https://www.tqx.ai')
       expect(entries).toHaveProperty('LICENSE')
-      expect(entries).toHaveProperty('assets/logo.png')
       expect(entries).toHaveProperty('skills/tqx-setup/SKILL.md')
       expect(entries).toHaveProperty('skills/tqx-trading/SKILL.md')
       expect(entries).toHaveProperty('skills/tqx-research/SKILL.md')
       expect(entries).toHaveProperty('skills/tqx-data/SKILL.md')
       expect(entries).not.toHaveProperty(isClaude ? 'plugin.json' : '.claude-plugin/plugin.json')
-      expect(entries).not.toHaveProperty(isClaude ? 'mcp_config.json' : '.mcp.json')
-      expect(entries).not.toHaveProperty('mcp.json')
+      for (const otherMcpPath of ['.mcp.json', 'mcp_config.json', 'mcp.json']) {
+        if (otherMcpPath !== mcpPath) expect(entries).not.toHaveProperty(otherMcpPath)
+      }
       expect(entries).not.toHaveProperty('AGENTS.md')
 
       const head = await app.request(`https://tqxtest.uatpandaai.com${route}`, {
@@ -137,6 +193,42 @@ describe('Hosted native plugin ZIPs', () => {
     },
   )
 
+  it('rewrites every occurrence of the plugin name in bundled text and preserves binary files', async () => {
+    const source = join(tempDir('tqx-plugin-name-'), 'source')
+    cpSync(PLUGIN_SOURCE_DIRECTORY, source, { recursive: true })
+    const sharedPaths = ['README.md', 'skills/tqx-setup/name.txt']
+    const iconPath = 'com.openai/assets/icon.svg'
+    const paths = [...sharedPaths, iconPath]
+    const originalText = 'tqx-agent-plugin tqx-agent-plugin:skill\n'
+    for (const path of paths) {
+      writeFileSync(
+        join(source, path),
+        path === 'README.md' ? originalText : `\ufeff${originalText}`,
+      )
+    }
+
+    const binary = Buffer.from('tqx-agent-plugin\0')
+    const binaryPath = 'skills/tqx-setup/content.bin'
+    writeFileSync(join(source, binaryPath), binary)
+
+    const options = { resourceUrl: 'https://www.tqx.ai/mcp', sourceDirectory: source }
+    const renamed = await buildPluginArchives({ ...options, pluginName: 'tqx-uat-plugin' })
+    const manifest = JSON.parse(
+      Buffer.from(unzipSync(renamed.chatgpt.bytes)['plugin.json']!).toString(),
+    )
+    expect(manifest.extensions['com.openai'].interface.displayName).toBe('TQX')
+    const renamedText = 'tqx-uat-plugin tqx-uat-plugin:skill\n'
+    for (const target of ['claude', 'antigravity', 'chatgpt'] as const) {
+      const entries = unzipSync(renamed[target].bytes)
+      for (const path of target === 'chatgpt' ? paths : sharedPaths) {
+        const expected = path === 'README.md' ? renamedText : `\ufeff${renamedText}`
+        expect(Buffer.from(entries[path]!).toString()).toBe(expected)
+      }
+      expect(Buffer.from(entries[binaryPath]!)).toEqual(binary)
+    }
+    expect(readFileSync(join(source, 'README.md'), 'utf8')).toBe(originalText)
+  })
+
   it('builds reproducible archives with native metadata and canonical shared files', async () => {
     const options = { resourceUrl: 'https://www.tqx.ai/mcp' }
     const first = await buildPluginArchives(options)
@@ -147,6 +239,11 @@ describe('Hosted native plugin ZIPs', () => {
     const presentation = canonical.extensions['com.openai'].interface
     const claude = unzipSync(first.claude.bytes)
     const antigravity = unzipSync(first.antigravity.bytes)
+    const chatgpt = unzipSync(first.chatgpt.bytes)
+    expect(JSON.parse(Buffer.from(claude['.claude-plugin/plugin.json']!).toString()).name).toBe(
+      'tqx-agent-plugin',
+    )
+    expect(JSON.parse(Buffer.from(chatgpt['plugin.json']!).toString())).toEqual(canonical)
     expect(JSON.parse(Buffer.from(antigravity['plugin.json']!).toString())).toEqual({
       name: canonical.name,
       version: canonical.version,
@@ -166,6 +263,11 @@ describe('Hosted native plugin ZIPs', () => {
     for (const path of shared) {
       expect(antigravity[path]).toEqual(claude[path])
     }
+    const skillPaths = shared.filter((path) => path.startsWith('skills/'))
+    expect(Object.keys(chatgpt).filter((path) => path.startsWith('skills/'))).toEqual(skillPaths)
+    for (const path of skillPaths) {
+      expect(chatgpt[path]).toEqual(claude[path])
+    }
     for (const path of ['README.md', 'skills/tqx-data/scripts/tqx_data_auth.py']) {
       expect(Buffer.from(claude[path]!)).toEqual(readFileSync(join(PLUGIN_SOURCE_DIRECTORY, path)))
     }
@@ -180,6 +282,7 @@ describe('Hosted native plugin ZIPs', () => {
       })
     expect((await request(PLUGIN_ROUTES.claude)).status).toBe(404)
     expect((await request(PLUGIN_ROUTES.antigravity)).status).toBe(200)
+    expect((await request(PLUGIN_ROUTES.chatgpt)).status).toBe(200)
 
     expect(resolvePluginUrl('https://www.tqx.ai/mcp', 'claude')).toBe(
       'https://www.tqx.ai/mcp/plugins/claude.zip',
@@ -187,8 +290,8 @@ describe('Hosted native plugin ZIPs', () => {
     expect(resolvePluginUrl('https://tqxtest.uatpandaai.com/mcp/', 'antigravity')).toBe(
       'https://tqxtest.uatpandaai.com/mcp/plugins/antigravity.zip',
     )
-    expect(resolvePluginUrl('https://example.test/prefix/mcp?ignored=1#frag', 'claude')).toBe(
-      'https://example.test/prefix/mcp/plugins/claude.zip',
+    expect(resolvePluginUrl('https://example.test/prefix/mcp?ignored=1#frag', 'chatgpt')).toBe(
+      'https://example.test/prefix/mcp/plugins/chatgpt.zip',
     )
   })
 
@@ -259,7 +362,30 @@ describe('Hosted native plugin ZIPs', () => {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     manifest.extensions['com.openai'].interface.logo = './../outside.png'
     writeFileSync(manifestPath, JSON.stringify(manifest))
-    await expect(buildPluginArchives(options)).rejects.toThrow('must stay inside')
+    await expect(buildPluginArchives(options)).rejects.toThrow(
+      'normalized plugin-relative asset path',
+    )
+  })
+
+  it('rejects missing ChatGPT onboarding skills and invalid presentation paths', async () => {
+    const source = join(tempDir('tqx-chatgpt-invalid-'), 'source')
+    cpSync(PLUGIN_SOURCE_DIRECTORY, source, { recursive: true })
+    const options = { resourceUrl: 'https://www.tqx.ai/mcp', sourceDirectory: source }
+    const manifestPath = join(source, 'plugin.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    const openai = manifest.extensions['com.openai']
+
+    const onboardingSkill = openai.onboardingSkill
+    openai.onboardingSkill = './skills/missing/SKILL.md'
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+    await expect(buildPluginArchives(options)).rejects.toThrow('must reference a packaged skill')
+
+    openai.onboardingSkill = onboardingSkill
+    openai.interface.composerIconDark = './com.openai/assets/../icon.svg'
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+    await expect(buildPluginArchives(options)).rejects.toThrow(
+      'ChatGPT composerIconDark must use a normalized plugin-relative asset path',
+    )
   })
 
   it('aligns Docker build context and runtime layout with hosted plugin assets and logPath', () => {
@@ -279,16 +405,18 @@ describe('Hosted native plugin ZIPs', () => {
       'COPY --chown=bun:bun plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json plugins/agent-plugin/README.md /app/plugins/agent-plugin/',
     )
     expect(dockerfile).toContain(
-      'COPY --chown=bun:bun plugins/agent-plugin/com.openai/assets/logo.png /app/plugins/agent-plugin/com.openai/assets/logo.png',
+      'COPY --chown=bun:bun plugins/agent-plugin/com.openai/assets/icon.svg plugins/agent-plugin/com.openai/assets/logo.png /app/plugins/agent-plugin/com.openai/assets/',
     )
     expect(dockerignore).toContain('!LICENSE')
     expect(dockerignore).toContain('!plugins/agent-plugin/plugin.json')
     expect(dockerignore).toContain('!plugins/agent-plugin/mcp.json')
     expect(dockerignore).toContain('!plugins/agent-plugin/README.md')
     expect(dockerignore).toContain('!plugins/agent-plugin/com.openai/assets/logo.png')
+    expect(dockerignore).toContain('!plugins/agent-plugin/com.openai/assets/icon.svg')
 
     expect(logPath('/mcp/plugins/claude.zip')).toBe('/mcp/plugins/claude.zip')
     expect(logPath('/mcp/plugins/antigravity.zip')).toBe('/mcp/plugins/antigravity.zip')
+    expect(logPath('/mcp/plugins/chatgpt.zip')).toBe('/mcp/plugins/chatgpt.zip')
     expect(logPath('/mcp/setup.md')).toBe('/mcp/setup.md')
     expect(logPath('/mcp/setup/claude-desktop.md')).toBe('/mcp/setup/claude-desktop.md')
     expect(logPath('/mcp/plugins/unknown.zip')).toBe('[unmatched]')

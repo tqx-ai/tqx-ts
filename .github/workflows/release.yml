@@ -94,12 +94,6 @@ jobs:
           path: release-npm-dsh/*.tgz
           if-no-files-found: error
 
-      - name: Stage ChatGPT plugin ZIP
-        shell: bash
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          cp dist/chatgpt-plugin.zip "release-artifacts/tqx-chatgpt-v${version}.zip"
-
       - name: Compile Linux standalone binaries
         shell: bash
         run: |
@@ -114,7 +108,6 @@ jobs:
           name: release-assets-unix
           path: |
             release-artifacts/*.tgz
-            release-artifacts/*.zip
             dist-bin/*
           if-no-files-found: error
 
@@ -236,7 +229,7 @@ jobs:
       - name: Flatten downloaded release artifacts
         shell: bash
         run: |
-          find release-assets -mindepth 2 -type f \( -name 'tqx-cli-v*' -o -name 'tqx-cli-*.tgz' -o -name 'tqx-chatgpt-v*.zip' \) -exec cp {} release-assets/ \;
+          find release-assets -mindepth 2 -type f \( -name 'tqx-cli-v*' -o -name 'tqx-cli-*.tgz' \) -exec cp {} release-assets/ \;
           find release-assets -mindepth 2 -type f -delete
           find release-assets -mindepth 1 -type d -empty -delete
 
@@ -415,7 +408,7 @@ jobs:
 
           ### ChatGPT plugin
 
-          - ChatGPT Work accepts [tqx-chatgpt-v__VERSION__.zip](__DOWNLOADS_URL__/tqx-chatgpt-v__VERSION__.zip) through the Add plugin dialog.
+          - Download the [ChatGPT plugin ZIP](https://www.tqx.ai/mcp/plugins/chatgpt.zip) from the TQX MCP server and upload it in ChatGPT Work through the Add plugin dialog.
 
           ### Standalone CLI binaries
 

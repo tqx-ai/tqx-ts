@@ -105,11 +105,11 @@ unpublished draft from an earlier attempt is replaced. If the job fails, fix the
 failed job for the same tag. Do not run the local `publish:sdk` or `publish:cli` scripts for a normal
 release.
 
-For the first release that relies on hosted Claude and Antigravity downloads,
+For the first release that relies on the hosted plugin downloads,
 deploy the updated MCP server to UAT and production before pushing the release tag.
-Download `/mcp/plugins/claude.zip` and `/mcp/plugins/antigravity.zip` from each public
-MCP host. Confirm that each returns HTTP 200 with a ZIP attachment and that the
-MCP configuration inside the archive points to that environment. Check
+Download `/mcp/plugins/claude.zip`, `/mcp/plugins/antigravity.zip`, and
+`/mcp/plugins/chatgpt.zip` from each public MCP host. Confirm that each returns
+HTTP 200 with a ZIP attachment and that its MCP configuration points to that environment. Check
 `tqx-docs` and published installation guides for links to the old GitHub Release
 assets and update any remaining links to the hosted downloads.
 
@@ -127,9 +127,9 @@ git push origin v<version>
 ```
 
 Pushing `v<version>` triggers GitHub Actions. Monitor the workflow to completion before proceeding.
-The GitHub Release includes `tqx-cli-<version>.tgz` and `tqx-chatgpt-v<version>.zip`.
-The deployed [MCP server](packages/mcp-server/README.md) serves the Claude and Antigravity ZIPs
-for its own version. Standalone binaries and their gzip copies use the
+The GitHub Release includes `tqx-cli-<version>.tgz`.
+The deployed [MCP server](packages/mcp-server/README.md) serves the Claude, Antigravity,
+and ChatGPT ZIPs for its own version. Standalone binaries and their gzip copies use the
 `tqx-cli-v` prefix. For published install guides and older CLIs, the workflow also publishes
 both files under their original `tqx-v` names. It covers every binary filename in `SHA256SUMS` and
 runs `scripts/verify-release-assets.ts` plus the Node.js differential suite

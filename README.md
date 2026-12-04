@@ -202,9 +202,13 @@ your TQX account. On Team and Enterprise plans, an organization Owner adds the
 connector before members connect their own accounts. See
 [adding a connector by URL](https://claude.com/docs/connectors/custom/add-unlisted.md#add-a-connector-by-url).
 
-The TQX MCP server provides the [Claude ZIP](https://www.tqx.ai/mcp/plugins/claude.zip)
-and [Antigravity ZIP](https://www.tqx.ai/mcp/plugins/antigravity.zip). Each archive
-includes the TQX skills and the MCP connection for the server that hosts it.
+The TQX MCP server provides plugin ZIPs for [Claude](https://www.tqx.ai/mcp/plugins/claude.zip),
+[Antigravity](https://www.tqx.ai/mcp/plugins/antigravity.zip), and
+[ChatGPT](https://www.tqx.ai/mcp/plugins/chatgpt.zip). Each archive includes the TQX
+skills and the MCP connection for the server that hosts it.
+
+For other deployments, open `/mcp/setup.md` on that deployment's MCP server to
+find its plugin downloads and setup instructions.
 
 Upload the Claude ZIP through Claude's plugin upload interface, or extract it
 to `tqx-claude-plugin` and load that directory in Claude Code:
@@ -216,14 +220,8 @@ claude --plugin-dir ./tqx-claude-plugin
 For Antigravity, extract the ZIP and load the directory using the
 [Antigravity plugin guide](https://antigravity.google/docs/plugins.md).
 
-Get `tqx-chatgpt-v<version>.zip` from GitHub Releases. In ChatGPT Work, use
-**Customize** → **Plugins** → **Add plugin** to upload it, then connect TQX
-and complete OAuth. To build and verify this ZIP locally:
-
-```bash
-bun run plugin:chatgpt:build
-bun run plugin:chatgpt:check
-```
+In ChatGPT Work, use **Customize** → **Plugins** → **Add plugin** to upload
+the ChatGPT ZIP, then connect TQX and complete OAuth.
 
 ### DeepSeek Harness
 

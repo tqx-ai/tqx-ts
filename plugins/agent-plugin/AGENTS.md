@@ -394,12 +394,11 @@ configuration, including the support, privacy, and terms URLs, when adding other
 clients. Those fields do not automatically configure every client; cross-client
 reuse must be explicitly documented, as with OpenClaw's recommended prompts.
 
-ChatGPT Work uses the portable layout. The builder packages root `plugin.json`,
-`mcp.json`, `skills/`, referenced presentation assets, the shared README, and
-the license. Run `bun run plugin:chatgpt:build` and
-`bun run plugin:chatgpt:check` to generate and verify
-`dist/chatgpt-plugin.zip`. The release workflow stages it as
-`tqx-chatgpt-v<version>.zip`.
+ChatGPT Work uses the portable layout. The MCP server generates the archive at
+startup and serves `tqx-chatgpt-v<version>.zip` at `/mcp/plugins/chatgpt.zip`.
+It packages root `plugin.json`, `mcp.json`, `skills/`, referenced presentation
+assets, the shared README, and the license. The server sets the MCP address in
+`mcp.json` and the README from its configured resource URL.
 
 ### Claude, Cowork, and Claude Code
 
@@ -472,7 +471,7 @@ logo, and workspace license. It sets the MCP configuration and README address
 from the deployment's resource URL. It excludes local hidden files, caches, and
 system files, rejects symbolic links, and uses fixed ZIP timestamps.
 
-The workspace unit suite verifies both downloads in
+The workspace unit suite verifies all hosted plugin downloads in
 `packages/mcp-server/test/plugin-archives.test.ts`. Upload the Claude ZIP through
 Claude's plugin interface, or extract it and use `claude --plugin-dir <directory>`.
 Use `claude plugin validate --strict <directory>` to check the extracted download.

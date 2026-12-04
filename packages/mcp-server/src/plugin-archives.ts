@@ -1,8 +1,11 @@
+import { isUtf8 } from 'node:buffer'
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
 
+import { DEFAULT_PLUGIN_NAME } from './config'
+import { DEFAULT_WEB_BASE_URL } from './utils/config'
 import { createDeterministicZip } from './utils/zip'
 
 export const PLUGIN_SOURCE_DIRECTORY = fileURLToPath(
@@ -12,6 +15,7 @@ export const PLUGIN_LICENSE_FILE = fileURLToPath(new URL('../../../LICENSE', imp
 export const PLUGIN_ROUTES = {
   claude: '/mcp/plugins/claude.zip',
   antigravity: '/mcp/plugins/antigravity.zip',
+  chatgpt: '/mcp/plugins/chatgpt.zip',
 } as const
 
 export type PluginTarget = keyof typeof PLUGIN_ROUTES
@@ -24,6 +28,9 @@ export interface PluginArchive {
 
 interface BuildPluginOptions {
   readonly resourceUrl: string
+  readonly pluginName?: string
+  readonly displayName?: string
+  readonly webBaseUrl?: string
   readonly sourceDirectory?: string
   readonly licenseFile?: string
 }
@@ -32,10 +39,15 @@ const nonEmptyString = v.pipe(v.string(), v.trim(), v.nonEmpty())
 
 const openAiInterfaceSchema = v.looseObject({
   displayName: v.optional(nonEmptyString),
+  shortDescription: v.optional(nonEmptyString),
+  longDescription: v.optional(nonEmptyString),
   supportURL: v.optional(nonEmptyString),
   privacyPolicyURL: v.optional(nonEmptyString),
   termsOfServiceURL: v.optional(nonEmptyString),
+  composerIcon: v.optional(nonEmptyString),
+  composerIconDark: v.optional(nonEmptyString),
   logo: v.optional(nonEmptyString),
+  logoDark: v.optional(nonEmptyString),
   defaultPrompt: v.optional(v.array(nonEmptyString)),
 })
 
@@ -54,12 +66,13 @@ const canonicalManifestSchema = v.looseObject({
   keywords: v.optional(v.array(nonEmptyString)),
   extensions: v.looseObject({
     'com.openai': v.looseObject({
+      onboardingSkill: v.optional(nonEmptyString),
       interface: openAiInterfaceSchema,
     }),
   }),
 })
 
-const mcpServerEntrySchema = v.object({
+const mcpServerEntrySchema = v.looseObject({
   type: v.literal('streamable-http'),
   url: nonEmptyString,
   headers: v.optional(v.record(v.string(), nonEmptyString)),
@@ -162,6 +175,30 @@ function jsonBytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
 }
 
+function zipPluginFiles(
+  files: Record<string, Uint8Array>,
+  pluginName: string,
+  links: ReadonlyMap<string, string>,
+): Uint8Array {
+  const escapedLinks = [...links.keys()].map((url) => url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const linkPattern = new RegExp(
+    '(?:' + escapedLinks.join('|') + ')(?=$|[/?#\\s"\'<>\\x60)\\]])',
+    'g',
+  )
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+  const encoder = new TextEncoder()
+  for (const [path, bytes] of Object.entries(files)) {
+    if (bytes.includes(0) || !isUtf8(bytes)) continue
+    const text = decoder.decode(bytes)
+    let updated = text.replaceAll(DEFAULT_PLUGIN_NAME, pluginName)
+    if (path.endsWith('.md') || path.endsWith('plugin.json')) {
+      updated = updated.replaceAll(linkPattern, (url) => links.get(url)!)
+    }
+    if (updated !== text) files[path] = encoder.encode(updated)
+  }
+  return createDeterministicZip(files)
+}
+
 function buildPluginServerUrl(resourceUrl: string, canonical: URL): string {
   if (
     canonical.protocol !== 'https:' ||
@@ -195,7 +232,7 @@ export function resolvePluginUrl(resourceUrl: string, target: PluginTarget): str
   return url.href
 }
 
-/** Build the native plugin ZIPs from one snapshot of the portable source. */
+/** Build the hosted plugin ZIPs from one snapshot of the portable source. */
 export async function buildPluginArchives(
   options: BuildPluginOptions,
 ): Promise<Record<PluginTarget, PluginArchive>> {
@@ -212,7 +249,20 @@ export async function buildPluginArchives(
 
   const manifest = v.parse(canonicalManifestSchema, JSON.parse(decoder.decode(manifestBytes)))
   const mcp = v.parse(canonicalMcpSchema, JSON.parse(decoder.decode(mcpBytes)))
-  const presentation = manifest.extensions['com.openai'].interface
+  const { interface: presentation, onboardingSkill } = manifest.extensions['com.openai']
+  const pluginName = options.pluginName ?? DEFAULT_PLUGIN_NAME
+  const displayName = options.displayName
+  if (displayName !== undefined && displayName !== presentation.displayName) {
+    presentation.displayName = displayName
+    presentation.shortDescription = presentation.shortDescription?.replace(
+      'with TQX',
+      () => `with ${displayName}`,
+    )
+    presentation.longDescription = presentation.longDescription?.replace(
+      'your TQX account',
+      () => `your ${displayName} account`,
+    )
+  }
 
   const claudeManifest: Record<string, unknown> = {}
   for (const field of claudeMetadataFields) {
@@ -234,51 +284,102 @@ export async function buildPluginArchives(
   const suggestedPrompts = presentation.defaultPrompt?.slice(0, 3)
   if (suggestedPrompts?.length) antigravityManifest.suggestedPrompts = suggestedPrompts
 
-  const files: Record<string, Uint8Array> = {}
-  if (presentation.logo !== undefined) {
-    const logoPath = `assets/${basename(presentation.logo)}`
-    claudeManifest.icon = `./${logoPath}`
-    antigravityManifest.logo = logoPath
-    files[logoPath] = await readContainedFile(source, presentation.logo)
-  }
-
   const claudeServers: Record<string, unknown> = {}
   const antigravityServers: Record<string, unknown> = {}
-  let readme = decoder.decode(readmeBytes)
+  const chatgptServers: Record<string, unknown> = {}
+  const links = new Map<string, string>()
   for (const [name, entry] of Object.entries(mcp.mcpServers)) {
     const canonical = new URL(entry.url)
     const url = buildPluginServerUrl(options.resourceUrl, canonical)
     claudeServers[name] = { type: 'http', url, headers: entry.headers }
     antigravityServers[name] = { url, headers: entry.headers }
+    chatgptServers[name] = { ...entry, url }
     if (name === 'tqx') {
       canonical.search = ''
-      readme = readme.replaceAll(`\`${canonical.href}\``, () => `\`${options.resourceUrl}\``)
+      links.set(canonical.href, options.resourceUrl)
     }
   }
+  links.set(DEFAULT_WEB_BASE_URL, options.webBaseUrl ?? DEFAULT_WEB_BASE_URL)
 
-  await collectSkills(source, files)
-  files['README.md'] = new TextEncoder().encode(readme)
-  files.LICENSE = licenseBytes
+  const sharedFiles: Record<string, Uint8Array> = {
+    'README.md': readmeBytes,
+    LICENSE: licenseBytes,
+  }
+  await collectSkills(source, sharedFiles)
+  if (
+    onboardingSkill !== undefined &&
+    (!/^\.\/skills\/[^/]+\/SKILL\.md$/.test(onboardingSkill) ||
+      !Object.hasOwn(sharedFiles, onboardingSkill.slice(2)))
+  ) {
+    throw new Error(`ChatGPT onboardingSkill must reference a packaged skill: ${onboardingSkill}`)
+  }
+
+  const assetPaths = new Set<string>()
+  for (const field of ['composerIcon', 'composerIconDark', 'logo', 'logoDark'] as const) {
+    const path = presentation[field]
+    if (path === undefined) continue
+    const archivePath = path.slice(2)
+    const inAssets = path.startsWith('./com.openai/assets/') || path.startsWith('./assets/')
+    if (!inAssets || path.includes('\\') || posix.normalize(path) !== archivePath) {
+      throw new Error(`ChatGPT ${field} must use a normalized plugin-relative asset path: ${path}`)
+    }
+    assetPaths.add(path)
+  }
+  const chatgptAssets = Object.fromEntries(
+    await Promise.all(
+      [...assetPaths].map(async (path) => [path.slice(2), await readContainedFile(source, path)]),
+    ),
+  )
+
+  const nativeFiles = { ...sharedFiles }
+  if (presentation.logo !== undefined) {
+    const logoPath = `assets/${basename(presentation.logo)}`
+    claudeManifest.icon = `./${logoPath}`
+    antigravityManifest.logo = logoPath
+    nativeFiles[logoPath] = chatgptAssets[presentation.logo.slice(2)]!
+  }
 
   const version = manifest.version
   return {
     claude: {
       version,
       filename: `tqx-claude-v${version}.zip`,
-      bytes: createDeterministicZip({
-        ...files,
-        '.claude-plugin/plugin.json': jsonBytes(claudeManifest),
-        '.mcp.json': jsonBytes({ mcpServers: claudeServers }),
-      }),
+      bytes: zipPluginFiles(
+        {
+          ...nativeFiles,
+          '.claude-plugin/plugin.json': jsonBytes(claudeManifest),
+          '.mcp.json': jsonBytes({ mcpServers: claudeServers }),
+        },
+        pluginName,
+        links,
+      ),
     },
     antigravity: {
       version,
       filename: `tqx-antigravity-v${version}.zip`,
-      bytes: createDeterministicZip({
-        ...files,
-        'plugin.json': jsonBytes(antigravityManifest),
-        'mcp_config.json': jsonBytes({ mcpServers: antigravityServers }),
-      }),
+      bytes: zipPluginFiles(
+        {
+          ...nativeFiles,
+          'plugin.json': jsonBytes(antigravityManifest),
+          'mcp_config.json': jsonBytes({ mcpServers: antigravityServers }),
+        },
+        pluginName,
+        links,
+      ),
+    },
+    chatgpt: {
+      version,
+      filename: `tqx-chatgpt-v${version}.zip`,
+      bytes: zipPluginFiles(
+        {
+          ...sharedFiles,
+          ...chatgptAssets,
+          'plugin.json': jsonBytes(manifest),
+          'mcp.json': jsonBytes({ ...mcp, mcpServers: chatgptServers }),
+        },
+        pluginName,
+        links,
+      ),
     },
   }
 }

@@ -6,10 +6,7 @@ import { getDefaultPluginSkills } from './skills'
 import { getLogger } from './utils/logger'
 
 const config = loadMcpConfig()
-const [skills, plugins] = await Promise.all([
-  getDefaultPluginSkills(),
-  buildPluginArchives({ resourceUrl: config.resourceUrl }),
-])
+const [skills, plugins] = await Promise.all([getDefaultPluginSkills(), buildPluginArchives(config)])
 const app = createApp({ config, skills, plugins })
 if (process.env.TQX_MCP_RESEARCH_BASE_URL !== undefined) await readReportHtml()
 
@@ -19,9 +16,11 @@ getLogger('server').info({
   issuer: config.issuer,
   allowedOriginCount: config.allowedOrigins.length,
   skillCount: skills.entries.length,
+  pluginName: config.pluginName,
   pluginVersion: plugins.claude.version,
   claudePluginBytes: plugins.claude.bytes.byteLength,
   antigravityPluginBytes: plugins.antigravity.bytes.byteLength,
+  chatgptPluginBytes: plugins.chatgpt.bytes.byteLength,
 })
 
 export default {
