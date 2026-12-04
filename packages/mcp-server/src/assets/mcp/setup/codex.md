@@ -17,8 +17,18 @@ authorization, or adding it did not start sign-in, run:
 codex mcp login tqx
 ```
 
-Use the configured server name if it differs from `tqx`. Complete the client's
-OAuth flow in your browser. If the current conversation does not pick up the new
-connection, start a new Codex conversation to verify it.
+Use the configured server name if it differs from `tqx`. Let the command open the
+local browser directly instead of passing `--no-browser`, keep it waiting for the
+callback, and include any printed authorization URL only as a fallback. Complete
+the client's OAuth flow in your browser. If authorization fails with a CIMD metadata
+error (`invalid_client_metadata`, `CIMD must return JSON`, or `CIMD fetch failed`),
+retry login with Dynamic Client Registration (DCR):
 
-[Verification and CLI migration](../setup.md#authorize-and-verify) · [Codex MCP docs](https://developers.openai.com/codex/mcp)
+```sh
+codex mcp login tqx --oauth-client-registration dcr
+```
+
+If the current conversation does not pick up the new connection, start a new Codex
+conversation to verify it.
+
+[Verification](../setup.md#authorize-and-verify) · [Codex MCP docs](https://developers.openai.com/codex/mcp)

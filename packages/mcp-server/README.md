@@ -32,10 +32,57 @@ See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/bui
 
 ## Connect a client
 
-Open `<TQX_WEB_BASE_URL>/mcp/setup.md` or ask your client to read it and connect
-TQX MCP using its native OAuth flow. No API key or TQX CLI installation is required.
-The [source guide](src/assets/mcp/setup.md) links to the client-specific instructions.
-The served guides use `TQX_MCP_RESOURCE_URL` as the connection URL.
+Replace `<TQX_WEB_BASE_URL>` with your TQX site URL and `<TQX_MCP_RESOURCE_URL>`
+with your full MCP server URL. Paste the prompt into the client you want to connect.
+
+```text
+请在当前客户端直接帮我连接 TQX MCP。连接名称用 tqx，传输用 Streamable HTTP，用 TQX 账号在浏览器里完成 OAuth，无需 API Key。
+
+<TQX_MCP_RESOURCE_URL>
+
+如果需要查询当前客户端的接入方式，可以读取下面的设置文档。读不到时，请使用上面的连接信息和客户端自带的 MCP 设置或命令继续。
+
+<TQX_WEB_BASE_URL>/mcp/setup.md
+
+请先复用现有连接，或用客户端支持的方式配置并发起 OAuth。优先让客户端直接打开本地浏览器完成授权（不要禁用自动打开浏览器）；如果同时输出了本次登录的授权链接，也一并附上作兜底。保持本次登录等待回调，让我点击「已授权」或回复「已授权」，随后验证连接。注意工具发现是公开的，未完成 OAuth 前显示已连接或能列出工具不代表已授权，仍需完成授权并调用工具验证。
+
+如果当前会话无法代为配置，请用一句话说明卡在哪，只给我当前需要做的一步。优先告诉我在界面里点哪里。只有这一步必须用终端时，才给一条可直接运行的命令，等我完成后再继续。
+```
+
+The [source guide](src/assets/mcp/setup.md) includes setup steps for Codex, Claude,
+Antigravity, and other clients. The server fills in its MCP resource URL and plugin
+download URLs when serving the guide.
+
+| Download                           | Attachment filename              | MCP configuration |
+| :--------------------------------- | :------------------------------- | :---------------- |
+| `GET /mcp/plugins/claude.zip`      | `tqx-claude-v<version>.zip`      | `.mcp.json`       |
+| `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
+
+At startup the server builds both archives from `plugins/agent-plugin` and
+`LICENSE`, then holds them in memory. Both MCP configurations use
+`TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
+headers. The bundled READMEs show the configured resource URL. Downloads are
+public and cacheable for five minutes.
+
+CI and the release workflow validate both archives with the native plugin CLIs.
+With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
+workspace root. The command builds the ZIPs with the server's archive builder,
+extracts them into a temporary directory, and runs each CLI's strict validator.
+
+### Migrate from the TQX CLI
+
+TQX MCP provides the Research and Trading capabilities available through the TQX CLI.
+After verifying the MCP connection and migrating any scripts and jobs that still use
+the CLI, you can optionally remove it. Use the original package manager and installation
+prefix.
+
+| Installation              | Removal                                                          |
+| ------------------------- | ---------------------------------------------------------------- |
+| npm (global)              | `npm uninstall --global @tqx-ai/cli`                             |
+| pnpm (global)             | `pnpm remove --global @tqx-ai/cli`                               |
+| Bun (global)              | `bun remove --global @tqx-ai/cli`                                |
+| Yarn Classic (global)     | `yarn global remove @tqx-ai/cli`                                 |
+| Standalone release binary | Remove the identified TQX binary from PATH (`tqx` or `tqx.exe`). |
 
 ## OAuth configuration
 

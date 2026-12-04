@@ -106,8 +106,16 @@ describe('MCP server', () => {
     expect(response.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
     expect(response.headers.has('WWW-Authenticate')).toBe(false)
     const index = await response.text()
+    const expectedPluginUrl = `${testConfig.resourceUrl}/plugins/claude.zip`
     expect(index).toContain(testConfig.resourceUrl)
+    expect(index).toContain(expectedPluginUrl)
+    expect(index).toContain(`${testConfig.resourceUrl}/plugins/antigravity.zip`)
+    expect(index).toContain(
+      `curl -fsSL '${testConfig.resourceUrl}/plugins/antigravity.zip' -o tqx-antigravity.zip`,
+    )
+    expect(index).toContain('agy plugin install ./tqx-antigravity-plugin')
     expect(index).not.toContain('https://web.example.test/mcp')
+    expect(index).not.toMatch(/\{\{[A-Z0-9_]+\}\}/)
 
     const links = Array.from(index.matchAll(/\]\((\.\/setup\/[^)]+\.md)\)/g), (match) => match[1]!)
     expect(links).toEqual([
@@ -123,7 +131,10 @@ describe('MCP server', () => {
         expect(guide.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
         const body = await guide.text()
         expect(body).toContain(testConfig.resourceUrl)
-        expect(body).not.toMatch(/\{\{MCP_/)
+        expect(body).not.toMatch(/\{\{[A-Z0-9_]+\}\}/)
+        if (link === './setup/claude-desktop.md' || link === './setup/claude-code.md') {
+          expect(body).toContain(expectedPluginUrl)
+        }
       }),
     )
 

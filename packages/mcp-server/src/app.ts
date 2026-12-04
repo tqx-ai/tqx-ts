@@ -16,6 +16,13 @@ import { cors } from 'hono/cors'
 import { createResourceMetadata } from './auth/metadata'
 import { createTokenVerifier } from './auth/verifier'
 import type { VerifierOptions } from './auth/verifier'
+import {
+  buildPluginArchives,
+  PLUGIN_ROUTES,
+  resolvePluginUrl,
+  type PluginArchive,
+  type PluginTarget,
+} from './plugin-archives'
 import { loadMcpConfig } from './config'
 import type { McpConfig } from './config'
 import { createServer } from './server'
@@ -75,6 +82,7 @@ export interface AppOptions extends VerifierOptions {
   researchConfig?: ResearchConfig | null
   research?: ResearchRuntimeOptions
   skills?: SkillsExtension | Promise<SkillsExtension> | null
+  plugins?: Partial<Record<PluginTarget, PluginArchive | Promise<PluginArchive> | null>>
   demoPing?: boolean
 }
 
@@ -114,6 +122,16 @@ export function createApp(options: AppOptions = {}) {
     if (options.skills === null) return undefined
     resolvedSkills ??= getDefaultPluginSkills()
     return resolvedSkills
+  }
+  let defaultPlugins: ReturnType<typeof buildPluginArchives> | undefined
+  const getDefaultPlugins = () => {
+    defaultPlugins ??= buildPluginArchives({ resourceUrl: config.resourceUrl }).catch(
+      (error: unknown) => {
+        defaultPlugins = undefined
+        throw error
+      },
+    )
+    return defaultPlugins
   }
   const factory: McpServerFactory =
     options.serverFactory ??
@@ -188,14 +206,36 @@ export function createApp(options: AppOptions = {}) {
   )
 
   mcpApp.get('/healthz', (c) => c.json({ status: 'ok' }))
+  const claudePluginUrl = resolvePluginUrl(config.resourceUrl, 'claude')
+  const antigravityPluginUrl = resolvePluginUrl(config.resourceUrl, 'antigravity')
   const shellResourceUrl = "'" + config.resourceUrl.replaceAll("'", "'\\''") + "'"
+  const shellClaudePluginUrl = "'" + claudePluginUrl.replaceAll("'", "'\\''") + "'"
+  const shellAntigravityPluginUrl = "'" + antigravityPluginUrl.replaceAll("'", "'\\''") + "'"
   for (const file of setupDocuments) {
     mcpApp.get(`/mcp/${file}`, async (c) => {
       const markdown = await readFile(new URL(`./assets/mcp/${file}`, import.meta.url), 'utf8')
       const body = markdown
         .replaceAll('{{MCP_URL}}', () => config.resourceUrl)
         .replaceAll('{{MCP_SHELL_URL}}', () => shellResourceUrl)
+        .replaceAll('{{CLAUDE_PLUGIN_URL}}', () => claudePluginUrl)
+        .replaceAll('{{CLAUDE_PLUGIN_SHELL_URL}}', () => shellClaudePluginUrl)
+        .replaceAll('{{ANTIGRAVITY_PLUGIN_URL}}', () => antigravityPluginUrl)
+        .replaceAll('{{ANTIGRAVITY_PLUGIN_SHELL_URL}}', () => shellAntigravityPluginUrl)
       return c.body(body, 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+    })
+  }
+  for (const target of Object.keys(PLUGIN_ROUTES) as PluginTarget[]) {
+    const plugin = options.plugins?.[target]
+    if (plugin === null) continue
+    mcpApp.get(PLUGIN_ROUTES[target], async (c) => {
+      const archive = plugin === undefined ? (await getDefaultPlugins())[target] : await plugin
+      return c.body(new Uint8Array(archive.bytes), 200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${archive.filename}"`,
+        'Content-Length': String(archive.bytes.byteLength),
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      })
     })
   }
   mcpApp.get(metadata.url.pathname, (c) => c.json(metadata.document))

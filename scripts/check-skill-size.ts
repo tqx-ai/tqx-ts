@@ -63,7 +63,11 @@ export function skillSizeErrors(files: PluginFiles): string[] {
 
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, '..')
-  for (const source of [root, resolve(root, 'plugins/agent-plugin')]) {
+  for (const source of [
+    root,
+    resolve(root, 'plugins/agent-plugin'),
+    resolve(root, 'plugins/dsh-plugin'),
+  ]) {
     const label = relative(root, source) || '.'
     const files: PluginFiles = {}
     collectSkillFiles(source, files, label)
