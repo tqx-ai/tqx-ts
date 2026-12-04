@@ -210,6 +210,7 @@ export function createApp(options: AppOptions = {}) {
   const antigravityPluginUrl = resolvePluginUrl(config.resourceUrl, 'antigravity')
   const shellResourceUrl = "'" + config.resourceUrl.replaceAll("'", "'\\''") + "'"
   const shellClaudePluginUrl = "'" + claudePluginUrl.replaceAll("'", "'\\''") + "'"
+  const shellAntigravityPluginUrl = "'" + antigravityPluginUrl.replaceAll("'", "'\\''") + "'"
   for (const file of setupDocuments) {
     mcpApp.get(`/mcp/${file}`, async (c) => {
       const markdown = await readFile(new URL(`./assets/mcp/${file}`, import.meta.url), 'utf8')
@@ -219,10 +220,11 @@ export function createApp(options: AppOptions = {}) {
         .replaceAll('{{CLAUDE_PLUGIN_URL}}', () => claudePluginUrl)
         .replaceAll('{{CLAUDE_PLUGIN_SHELL_URL}}', () => shellClaudePluginUrl)
         .replaceAll('{{ANTIGRAVITY_PLUGIN_URL}}', () => antigravityPluginUrl)
+        .replaceAll('{{ANTIGRAVITY_PLUGIN_SHELL_URL}}', () => shellAntigravityPluginUrl)
       return c.body(body, 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
     })
   }
-  for (const target of ['claude', 'antigravity'] as const) {
+  for (const target of Object.keys(PLUGIN_ROUTES) as PluginTarget[]) {
     const plugin = options.plugins?.[target]
     if (plugin === null) continue
     mcpApp.get(PLUGIN_ROUTES[target], async (c) => {

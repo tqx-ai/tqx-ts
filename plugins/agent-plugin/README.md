@@ -8,12 +8,6 @@ strategies, backtests, versions and parameter tuning.
 
 ## Get started
 
-In Claude Code 2.1.275 or later, install TQX from its GitHub marketplace:
-
-```text
-/plugin install tqx-agent-plugin --marketplace tqx-ai/tqx-ts
-```
-
 Install the plugin in a compatible client and ask the agent to connect your TQX
 account. Complete the client's OAuth flow for the capabilities you need. Trading
 requires selecting an AI trading account; research scopes do not require a trading

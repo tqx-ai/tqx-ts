@@ -110,6 +110,10 @@ describe('MCP server', () => {
     expect(index).toContain(testConfig.resourceUrl)
     expect(index).toContain(expectedPluginUrl)
     expect(index).toContain(`${testConfig.resourceUrl}/plugins/antigravity.zip`)
+    expect(index).toContain(
+      `curl -fsSL '${testConfig.resourceUrl}/plugins/antigravity.zip' -o tqx-antigravity.zip`,
+    )
+    expect(index).toContain('agy plugin install ./tqx-antigravity-plugin')
     expect(index).not.toContain('https://web.example.test/mcp')
     expect(index).not.toMatch(/\{\{[A-Z0-9_]+\}\}/)
 

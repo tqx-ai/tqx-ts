@@ -5,6 +5,7 @@
 - Transport: Streamable HTTP
 - Sign-in: TQX account via OAuth in the browser. No API key or CLI installation required.
 - Claude plugin ZIP (same-origin, pre-configured for this server + bundled TQX skills): `{{CLAUDE_PLUGIN_URL}}`
+- Antigravity plugin ZIP: `{{ANTIGRAVITY_PLUGIN_URL}}`
 
 Pick the section for the current client below and act directly—do not guess commands,
 do not ask for an API key, and do not skip OAuth.
@@ -64,10 +65,19 @@ do not ask for an API key, and do not skip OAuth.
 
 ### Antigravity
 
-- Download [tqx-antigravity.zip]({{ANTIGRAVITY_PLUGIN_URL}}) and extract it. It includes
-  the TQX skills and the MCP configuration for `{{MCP_URL}}`.
-- Follow the [Antigravity plugin guide](https://antigravity.google/docs/plugins.md) to
-  load the extracted plugin, then connect to TQX and complete OAuth in the browser.
+- Download [tqx-antigravity.zip]({{ANTIGRAVITY_PLUGIN_URL}}). It includes the TQX skills
+  and the MCP configuration for `{{MCP_URL}}`.
+- With the Antigravity CLI, extract the ZIP and install the local plugin:
+
+  ```sh
+  curl -fsSL {{ANTIGRAVITY_PLUGIN_SHELL_URL}} -o tqx-antigravity.zip
+  unzip -q tqx-antigravity.zip -d tqx-antigravity-plugin
+  agy plugin install ./tqx-antigravity-plugin
+  ```
+
+- In the Antigravity app, place the extracted plugin directory in `.agents/plugins/`
+  at the workspace root. Connect to TQX and complete OAuth in the browser.
+- [Antigravity plugin guide](https://antigravity.google/docs/plugins.md)
 
 ### Other clients
 

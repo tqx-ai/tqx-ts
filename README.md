@@ -172,8 +172,16 @@ Valibot schemas alongside their inferred TypeScript types.
 The portable [TQX Agent Plugin](./plugins/agent-plugin/README.md) is the source for
 the included skills, MCP connection, and plugin metadata.
 
+To connect to production (`https://www.tqx.ai/mcp`), run this command inside
+Claude Code 2.1.275 or later:
+
+```text
+/plugin install tqx-agent-plugin --marketplace tqx-ai/tqx-ts
+```
+
 In Claude's **Add marketplace** dialog, enter `tqx-ai/tqx-ts`, sync the
-`tqx-plugins` marketplace, and install `tqx-agent-plugin`. In Claude Code:
+`tqx-plugins` marketplace, and install `tqx-agent-plugin`. From a shell with
+Claude Code installed:
 
 ```bash
 claude plugin marketplace add tqx-ai/tqx-ts

@@ -19,7 +19,7 @@ getLogger('server').info({
   issuer: config.issuer,
   allowedOriginCount: config.allowedOrigins.length,
   skillCount: skills.entries.length,
-  claudePluginVersion: plugins.claude.version,
+  pluginVersion: plugins.claude.version,
   claudePluginBytes: plugins.claude.bytes.byteLength,
   antigravityPluginBytes: plugins.antigravity.bytes.byteLength,
 })

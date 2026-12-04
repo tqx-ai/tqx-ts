@@ -1,13 +1,64 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { expect, it } from 'vitest'
 
+const root = resolve(import.meta.dirname, '../..')
+const readRepositoryJson = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'))
+
+it('keeps the repository Claude marketplace in sync with the portable plugin', () => {
+  const source = 'plugins/agent-plugin'
+  const workspace = readRepositoryJson('package.json')
+  const manifest = readRepositoryJson(`${source}/plugin.json`)
+  const { mcpServers } = readRepositoryJson(`${source}/mcp.json`)
+  const marketplace = readRepositoryJson('.claude-plugin/marketplace.json')
+
+  expect(marketplace.name).toBe('tqx-plugins')
+  expect(marketplace.owner).toEqual(manifest.author)
+  expect(marketplace.plugins).toHaveLength(1)
+  expect(marketplace.plugins[0]).toMatchObject({
+    name: manifest.name,
+    displayName: manifest.extensions['com.openai'].interface.displayName,
+    source: `./${source}`,
+    version: workspace.version,
+    description: manifest.description,
+    author: manifest.author,
+    homepage: manifest.homepage,
+    repository: manifest.repository,
+    license: manifest.license,
+    strict: false,
+  })
+  expect(manifest.version).toBe(workspace.version)
+  expect(mcpServers.tqx.headers['X-TQX-Skill-Bundle-Version']).toBe(workspace.version)
+  expect(marketplace.plugins[0].mcpServers).toEqual(
+    Object.fromEntries(
+      Object.entries(mcpServers).map(([name, server]) => [
+        name,
+        { ...(server as Record<string, unknown>), type: 'http' },
+      ]),
+    ),
+  )
+
+  for (const skill of ['tqx-setup', 'tqx-trading', 'tqx-data', 'tqx-research']) {
+    expect(existsSync(join(root, source, 'skills', skill, 'SKILL.md'))).toBe(true)
+  }
+  for (const path of ['.claude-plugin/plugin.json', '.mcp.json']) {
+    expect(existsSync(join(root, source, path))).toBe(false)
+  }
+})
+
 it('synchronizes bundle headers and marketplace MCP configuration on version bumps', () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), 'tqx-plugin-version-'))
-  const root = resolve(import.meta.dirname, '../..')
   try {
     mkdirSync(join(temporaryDirectory, 'scripts'))
     cpSync(

@@ -106,6 +106,14 @@ unpublished draft from an earlier attempt is replaced. If the job fails, fix the
 failed job for the same tag. Do not run the local `publish:sdk` or `publish:cli` scripts for a normal
 release.
 
+For the first release that relies on hosted Claude and Antigravity downloads,
+deploy the updated MCP server to UAT and production before pushing the release tag.
+Download `/mcp/plugins/claude.zip` and `/mcp/plugins/antigravity.zip` from each public
+MCP host. Confirm that each returns HTTP 200 with a ZIP attachment and that the
+MCP configuration inside the archive points to that environment. Check
+`tqx-docs` and published installation guides for links to the old GitHub Release
+assets and update any remaining links to the hosted downloads.
+
 ```bash
 git add package.json lerna.json packages/sdk/package.json packages/cli/package.json \
   packages/mcp-server/package.json plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json \
