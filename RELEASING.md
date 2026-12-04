@@ -3,7 +3,7 @@
 `@tqx-ai/cli` bundles the `@tqx-ai/sdk` source into its build output and declares the SDK only as a
 dev dependency, so installing the CLI never installs the SDK.
 
-The release being prepared is npm version `0.10.0-beta.1` with planned Git tag `v0.10.0-beta.1`.
+The release being prepared is npm version `0.10.0-beta.2` with planned Git tag `v0.10.0-beta.2`.
 
 Use Bun to pack packages. Bun rewrites `workspace:*` specifiers, including the CLI's SDK dev
 dependency, to the workspace package version, so no published manifest contains the workspace
@@ -76,7 +76,7 @@ deletes it, and runs all three npm publishes with `--dry-run`. Note that `npm pu
 does not fail when an OIDC Trusted Publisher binding is missing on npmjs.org, so verify new package
 bindings separately before tagging. Drafts are visible only to repository
 collaborators and do not create tags. The `release-assets` workflow artifact contains the binaries,
-gzip assets, plugin ZIPs, CLI tarball, and `SHA256SUMS`. The SDK and DeepSeek Harness bundle
+gzip assets, CLI tarball, and `SHA256SUMS`. The SDK and DeepSeek Harness bundle
 tarballs are available separately as the `release-npm-sdk` and `release-npm-dsh` workflow artifacts.
 Push the branch first so the workflow runs the version of `release.yml` on that branch:
 
