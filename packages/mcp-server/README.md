@@ -64,6 +64,11 @@ At startup the server builds both archives from `plugins/agent-plugin` and
 headers. The bundled READMEs show the configured resource URL. Downloads are
 public and cacheable for five minutes.
 
+CI and the release workflow validate both archives with the native plugin CLIs.
+With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
+workspace root. The command builds the ZIPs with the server's archive builder,
+extracts them into a temporary directory, and runs each CLI's strict validator.
+
 ### Migrate from the TQX CLI
 
 TQX MCP provides the Research and Trading capabilities available through the TQX CLI.

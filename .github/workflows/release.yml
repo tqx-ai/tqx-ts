@@ -62,6 +62,9 @@ jobs:
       - name: Run release checks
         run: bun run release:check
 
+      - name: Validate MCP server plugin ZIPs
+        uses: ./.github/actions/check-hosted-plugins
+
       - name: Build SDK and CLI
         run: bun run build
 

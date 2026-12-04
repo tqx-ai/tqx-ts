@@ -94,3 +94,6 @@ jobs:
 
       - name: Run package smoke tests
         run: bun run pack:check
+
+      - name: Validate MCP server plugin ZIPs
+        uses: ./.github/actions/check-hosted-plugins
