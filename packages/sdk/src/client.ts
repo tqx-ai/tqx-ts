@@ -31,6 +31,8 @@ export interface TqxClientOptions {
   fetch?: typeof globalThis.fetch
   clientMac?: string
   clientVersion?: string
+  /** Self-reported source for trading order submissions, such as `codex`. */
+  clientSource?: string
 }
 
 export interface AuthApi {
@@ -52,6 +54,9 @@ const MAX_REQUEST_ATTEMPTS = 3
 const INITIAL_RETRY_DELAY_MS = 100
 const RETRYABLE_HTTP_STATUS_CODES = new Set([502, 503, 504])
 const VerifyApiKeyOptionsSchema = v.optional(v.object({ activateAgent: v.optional(v.boolean()) }))
+const ClientSourceSchema = v.optional(
+  v.pipe(v.string(), v.trim(), v.regex(/^[a-z][a-z0-9-]{0,31}$/)),
+)
 const ApiKeyVerificationEnvelopeSchema = v.pipe(
   v.object({ message: v.string(), data: ApiKeyVerificationDataSchema }),
   v.transform(({ data, message }) => ({ ...data, message })),
@@ -69,6 +74,7 @@ export class TqxClient {
   readonly #apiKey?: string
   readonly #clientMac?: string
   readonly #clientVersion?: string
+  readonly #clientSource?: string
   readonly #fetch: typeof globalThis.fetch
 
   constructor(clientOptions: TqxClientOptions) {
@@ -86,6 +92,13 @@ export class TqxClient {
     this.#apiKey = clientOptions.apiKey?.trim() || undefined
     this.#clientMac = normalizeClientMac(clientOptions.clientMac)
     this.#clientVersion = normalizeClientVersion(clientOptions.clientVersion)
+    const clientSource = v.safeParse(ClientSourceSchema, clientOptions.clientSource)
+    if (!clientSource.success) {
+      throw new TqxConfigurationError(
+        'clientSource must be a lowercase slug of at most 32 characters',
+      )
+    }
+    this.#clientSource = clientSource.output
     this.#fetch = clientOptions.fetch ?? globalThis.fetch
     if (typeof this.#fetch !== 'function') {
       throw new TqxConfigurationError('A Fetch API implementation is required')
@@ -208,6 +221,9 @@ export class TqxClient {
     if (authenticated) headers.set('X-API-Key', this.#apiKey!)
     if (this.#clientMac) headers.set('X-TQX-Client-MAC', this.#clientMac)
     if (this.#clientVersion) headers.set('X-TQX-Client-Version', this.#clientVersion)
+    if (path === APIs.ORDERS && method === 'POST' && this.#clientSource) {
+      headers.set('X-TQX-Client-Source', this.#clientSource)
+    }
     if (options.body !== undefined) headers.set('Content-Type', 'application/json')
     const requestInit: RequestInit = {
       method,
