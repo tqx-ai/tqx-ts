@@ -97,7 +97,7 @@ describe('TqxClient', () => {
           },
         }),
       )
-    const client = new TqxClient({ apiKey: 'key', fetch })
+    const client = new TqxClient({ apiKey: 'key', clientSource: ' codex ', fetch })
 
     await client.health()
     await client.auth.verify()
@@ -108,7 +108,17 @@ describe('TqxClient', () => {
       'https://runtime-api.example.test/openapi/v1/auth/verify',
       'https://runtime-api.example.test/qube/api/factors?limit=24',
     ])
+    expect(
+      fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-TQX-Client-Source')),
+    ).toEqual([null, null, null])
   })
+
+  it.each(['', 'Codex CLI', 'codex,claude', 'a'.repeat(33)])(
+    'rejects invalid client source %j',
+    (clientSource) => {
+      expect(() => new TqxClient({ clientSource })).toThrow(TqxConfigurationError)
+    },
+  )
 
   it('uses baseUrl for research and tradingBaseUrl for OpenAPI requests', async () => {
     const fetch = vi
@@ -455,7 +465,12 @@ describe('TqxClient', () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(response(signal, { status: 202 }))
-    const client = new TqxClient({ baseUrl: 'https://api.example.test', apiKey: 'key', fetch })
+    const client = new TqxClient({
+      tradingBaseUrl: 'https://api.example.test',
+      apiKey: 'key',
+      clientSource: ' codex ',
+      fetch,
+    })
 
     await expect(
       client.trading.placeOrder({
@@ -474,6 +489,7 @@ describe('TqxClient', () => {
     expect(new URL(String(url)).searchParams.get('agent_id')).toBe('agent-2')
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('signal-001')
+    expect(new Headers(init?.headers).get('X-TQX-Client-Source')).toBe('codex')
     expect(JSON.parse(String(init?.body))).toEqual({
       symbol: 'AAPL.US',
       side: 'BUY',

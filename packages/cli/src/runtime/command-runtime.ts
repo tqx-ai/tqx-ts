@@ -3,7 +3,7 @@ import { TqxClient, TqxValidationError } from '@tqx-ai/sdk'
 import { resolveApiKey, type CredentialStore } from '../credentials'
 import { Output, type WritableOutput } from '../output'
 import { CliUsageError } from '../utils/errors'
-import { getLocalMacAddress } from '../utils/client-identity'
+import { getClientSource, getLocalMacAddress } from '../utils/client-identity'
 import { getRuntimeProcess } from '../utils/runtime'
 
 export interface CommandRuntimeDependencies {
@@ -43,6 +43,7 @@ export function createCommandRuntime(dependencies: CommandRuntimeDependencies): 
       apiKey,
       clientMac: getLocalMacAddress(),
       clientVersion: __TQX_BUILD_CLI_VERSION__,
+      clientSource: getClientSource(dependencies.environment),
       fetch,
     })
   }

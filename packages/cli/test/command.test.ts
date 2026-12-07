@@ -414,56 +414,101 @@ describe('CLI', () => {
     })
   })
 
-  it('places a market order with an automatic idempotency key', async () => {
-    const store = new MemoryStore()
-    store.value = 'stored-key'
-    const stdout = new BufferOutput()
-    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
-      apiResponse({
-        signal_id: 'signal-001',
-        state: 'ACCEPTED',
-        order_id: 'order-001',
-        order_status: 'SUBMITTED',
-        message: null,
-        created_at: '2026-07-30T00:00:00Z',
-        updated_at: '2026-07-30T00:00:00Z',
-        error_code: null,
-        broker_error_id: null,
-      }),
-    )
+  it.each([
+    [{ CODEX_CI: '1' }, 'codex'],
+    [{ CODEX_THREAD_ID: 'local-thread-id' }, 'codex'],
+    [{ CODEX_SESSION_ID: 'local-session-id' }, 'codex'],
+    [{ CODEX_SANDBOX: 'seatbelt' }, 'codex'],
+    [{ CLAUDECODE: '1' }, 'claude'],
+    [{ CLAUDECODE: '1', CLAUDE_CODE_IS_COWORK: '1' }, 'claude-cowork'],
+    [{ CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_IS_COWORK: '0' }, 'claude'],
+    [{ CURSOR_AGENT: '1', CURSOR_TRACE_ID: 'local-trace-id' }, 'cursor-cli'],
+    [{ CURSOR_EXTENSION_HOST_ROLE: 'agent-exec' }, 'cursor-cli'],
+    [{ CURSOR_TRACE_ID: 'local-trace-id' }, 'cursor'],
+    [{ GEMINI_CLI: '1' }, 'gemini'],
+    [{ GEMINI_CLI: '1', QWEN_CODE: '1' }, 'qwen-code'],
+    [{ QWEN_CODE_SESSION_ID: 'local-session-id' }, 'qwen-code'],
+    [{ OPENCODE: '1' }, 'opencode'],
+    [{ OPENCODE_CLIENT: 'desktop' }, 'opencode'],
+    [{ OPENCODE: '1', KILO_PID: '123' }, 'kilo-code'],
+    [{ CLINE_ACTIVE: 'true' }, 'cline'],
+    [{ ROO_ACTIVE: 'true' }, 'roo-code'],
+    [{ OPENCLAW_SHELL: 'exec', CODEX_THREAD_ID: 'local-thread-id' }, 'openclaw'],
+    [{ OPENCLAW_CLI: '1' }, 'openclaw'],
+    [{ COPILOT_CLI: '1' }, 'github-copilot'],
+    [{ HERMES_SESSION_ID: 'local-session-id' }, 'hermes'],
+    [{ HERMES_AGENT: 'true' }, 'hermes'],
+    [{ PI_SESSION_ID: 'local-session-id' }, 'pi'],
+    [{ GOOSE_TERMINAL: '1' }, 'goose'],
+    [{ ANTIGRAVITY_AGENT: '1' }, 'antigravity'],
+    [{ AUGMENT_AGENT: '1' }, 'augment-cli'],
+    [{ CODEBUDDY_SESSION_ID: 'local-session-id' }, 'codebuddy'],
+    [{ WORKBUDDY_APP_NAME: 'WorkBuddy' }, 'workbuddy'],
+    [{ TRAE_SANDBOX_CLI_PATH: '/local/trae' }, 'trae'],
+    [{ QCLAW_DEVICE_ID: 'local-device-id' }, 'qclaw'],
+    [{ KIMI_SKILLS_ROOT: '/local/skills' }, 'kimi'],
+    [{ DOUBAO_OFFICE_APP_ID: 'local-app-id' }, 'doubao'],
+    [{ AI_AGENT: 'qwen-code' }, 'qwen-code'],
+    [{ AI_AGENT: 'qwenworkcn' }, 'qwenwork'],
+    [{ AI_AGENT: 'arbitrary-value', OPENCLAW_SHELL: 'tui-local', GEMINI_CLI: 'false' }, null],
+    [{ COPILOT_MODEL: 'configured', KIMI_SHARE_DIR: '/local/kimi', REPL_ID: 'workspace' }, null],
+    [{ CODEX_CI: '0', CODEX_THREAD_ID: ' ' }, null],
+  ] as const)(
+    'places a market order with an automatic idempotency key and environment %j',
+    async (env, source) => {
+      const store = new MemoryStore()
+      store.value = 'stored-key'
+      const stdout = new BufferOutput()
+      const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        apiResponse({
+          signal_id: 'signal-001',
+          state: 'ACCEPTED',
+          order_id: 'order-001',
+          order_status: 'SUBMITTED',
+          message: null,
+          created_at: '2026-07-30T00:00:00Z',
+          updated_at: '2026-07-30T00:00:00Z',
+          error_code: null,
+          broker_error_id: null,
+        }),
+      )
 
-    await runCli(
-      [
-        'trading',
-        'orders',
-        'place',
-        '--symbol=AAPL.US',
-        '--side=BUY',
-        '--quantity=1',
-        '--yes',
-        '--json',
-      ],
-      {
-        environment: { TQX_BASE_URL: 'https://api.example.test' },
-        credentialStore: store,
-        fetch,
-        stdout,
-      },
-    )
+      await runCli(
+        [
+          'trading',
+          'orders',
+          'place',
+          '--symbol=AAPL.US',
+          '--side=BUY',
+          '--quantity=1',
+          '--yes',
+          '--json',
+        ],
+        {
+          environment: { TQX_BASE_URL: 'https://api.example.test', ...env },
+          credentialStore: store,
+          fetch,
+          stdout,
+        },
+      )
 
-    const request = fetch.mock.calls[0]?.[1]
-    expect(JSON.parse(String(request?.body))).toEqual({
-      symbol: 'AAPL.US',
-      side: 'BUY',
-      order_type: 'MARKET',
-      quantity: '1',
-      time_in_force: 'DAY',
-    })
-    expect(new Headers(request?.headers).get('Idempotency-Key')).toMatch(
-      /^cli-order-[0-9a-f-]{36}$/,
-    )
-    expect(JSON.parse(stdout.value)).toMatchObject({ signal_id: 'signal-001' })
-  })
+      const [url, request] = fetch.mock.calls[0]!
+      expect(String(url)).toBe('https://api.example.test/openapi/v1/trading/orders')
+      expect(request?.method).toBe('POST')
+      expect(new Headers(request?.headers).get('X-TQX-Client-Source')).toBe(source)
+      expect(JSON.parse(String(request?.body))).toEqual({
+        symbol: 'AAPL.US',
+        side: 'BUY',
+        order_type: 'MARKET',
+        quantity: '1',
+        time_in_force: 'DAY',
+      })
+      expect(new Headers(request?.headers).get('Idempotency-Key')).toMatch(
+        /^cli-order-[0-9a-f-]{36}$/,
+      )
+      expect(JSON.parse(stdout.value)).toMatchObject({ signal_id: 'signal-001' })
+    },
+  )
 
   it('uses an explicit idempotency key', async () => {
     const store = new MemoryStore()
