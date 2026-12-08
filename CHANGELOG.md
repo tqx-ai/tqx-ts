@@ -4,6 +4,23 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-08
+
+This stable release includes the changes previewed in 0.10.0-beta.1 and 0.10.0-beta.2.
+
+### Added
+
+- Publish `@tqx-ai/dsh-plugin` for DeepSeek Harness with the TQX MCP connection and bundled
+  setup, data, research, and trading skills.
+- Add inline Claude Code and Claude Desktop setup guides with OAuth and reconnect instructions.
+- Detect the agent host in the CLI and let SDK callers specify `clientSource`. Order submissions
+  can report the source through `X-TQX-Client-Source`.
+
+### Changed
+
+- Serve Claude, Antigravity, and ChatGPT plugin ZIPs from the MCP server. The archives point to
+  the MCP environment that serves them, and the setup guides link to the hosted downloads.
+
 ## 0.10.0-beta.2 - 2026-12-04
 
 ### Changed
