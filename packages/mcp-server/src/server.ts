@@ -27,6 +27,8 @@ import { registerResearchTools } from './research/tools/research'
 
 import { registerBacktestApp } from './apps/qube/backtest/register'
 import { registerReportResource, reportResource, supportsApps } from './apps/qube/backtest/resource'
+import { registerFactorApp } from './apps/qube/factor/register'
+import { factorReportResource, registerFactorReportResource } from './apps/qube/factor/resource'
 
 const CACHE_TTL_MS = 5 * 60 * 1000
 
@@ -75,13 +77,23 @@ export function createServer(
       now: options.now,
     })
     registerReportResource(server, context?.authInfo, options.webBaseUrl)
+    registerFactorApp(server, {
+      webBaseUrl: options.webBaseUrl,
+      auth: context?.authInfo,
+      gateway: options.researchGateway,
+      now: options.now,
+    })
+    registerFactorReportResource(server, context?.authInfo, options.webBaseUrl)
     registerStrategyResources(server, strategyContext)
     registerFactorResources(server, strategyContext)
     registerResearchResourceList(
       server,
       strategyContext,
       options.researchResourceCursorKey,
-      (ctx) => (supportsApps(readClientCapabilities(server.server, ctx)) ? [reportResource] : []),
+      (ctx) =>
+        supportsApps(readClientCapabilities(server.server, ctx))
+          ? [reportResource, factorReportResource]
+          : [],
     )
     registerInspectStrategyPrompt(server, strategyContext)
   }

@@ -14,9 +14,12 @@ import * as p from '../projections'
 import * as s from '../schemas'
 import { tuningActions } from './tunings'
 import { readBacktest, readBacktestChart, readBacktestResult } from '../backtests'
+import { readFactorAnalysis } from '../factors'
 
 const backtestViewNote =
   'After a requested strategy backtest reaches status=succeeded, automatically call tqx_open_backtest_view({type:"qube",runId:<submission id>}) unless the user requested text only. Keep runId internally; do not ask the user to supply it or request display again. A model-visible JSON summary is expected even when the host displays a report card; do not retry merely to check rendering. Handle explicit report errors against the same run, never resubmit.'
+const factorViewNote =
+  'After a requested factor analysis reaches status=succeeded, automatically call tqx_open_factor_analysis_view({type:"qube",analysisId:<submission id>}) unless the user requested text only. Keep analysisId internally; do not ask the user to supply it or request display again. A model-visible JSON summary is expected even when the host displays a report card; do not retry merely to check rendering. Handle explicit report errors against the same analysis, never resubmit.'
 
 export interface Action {
   name: string
@@ -243,7 +246,7 @@ for (const kind of ['factor', 'strategy'] as const) {
       `${kind}.${child}.get`,
       kind === 'factor' ? 'factor.analysis.result.get' : 'backtest.result.get',
     ],
-    notes: `${revisionNote} ${paramsNote} For ordinary runs, save user-specified settings with ${kind}.update first, verify parameters, parameterValidation.status=valid, aligned revisions, and no parametersDraft, then submit without ${kind === 'factor' ? 'parameters' : 'backtest'}. Only pass a one-off override when the user explicitly requests a temporary trial run; overrides are not persisted. ${runNote} Use the response id as ${runKey}; idempotent replays may return a terminal state immediately. ${kind === 'strategy' ? backtestViewNote : ''}`,
+    notes: `${revisionNote} ${paramsNote} For ordinary runs, save user-specified settings with ${kind}.update first, verify parameters, parameterValidation.status=valid, aligned revisions, and no parametersDraft, then submit without ${kind === 'factor' ? 'parameters' : 'backtest'}. Only pass a one-off override when the user explicitly requests a temporary trial run; overrides are not persisted. ${runNote} Use the response id as ${runKey}; idempotent replays may return a terminal state immediately. ${kind === 'strategy' ? backtestViewNote : factorViewNote}`,
     execute: async (request, input) => {
       const raw = await request({
         path: `${path(input)}/${children}`,
@@ -277,15 +280,17 @@ for (const kind of ['factor', 'strategy'] as const) {
         `${kind}.${child}.get`,
         kind === 'factor' ? 'factor.analysis.result.get' : 'backtest.result.get',
       ],
-      notes: `${runNote} ${cancel ? 'cancelRequested=true only indicates cancellation was requested, not that status=cancelled; cancel does not guarantee extra idempotency, so poll get after a timeout.' : 'Status responses omit source code and large result arrays, and error summaries never expose upstream stack traces.'} ${kind === 'strategy' && !cancel ? backtestViewNote : ''}`,
+      notes: `${runNote} ${cancel ? 'cancelRequested=true only indicates cancellation was requested, not that status=cancelled; cancel does not guarantee extra idempotency, so poll get after a timeout.' : 'Status responses omit source code and large result arrays, and error summaries never expose upstream stack traces.'} ${!cancel ? (kind === 'strategy' ? backtestViewNote : factorViewNote) : ''}`,
       execute: async (request, input) => {
         const raw =
           kind === 'strategy' && !cancel
             ? await readBacktest(request, String(input.runId))
-            : await request({
-                path: `${runBase}/${String(input[runKey])}${cancel ? '/cancel' : ''}`,
-                method: cancel ? 'POST' : 'GET',
-              })
+            : kind === 'factor' && !cancel
+              ? await readFactorAnalysis(request, String(input.analysisId))
+              : await request({
+                  path: `${runBase}/${String(input[runKey])}${cancel ? '/cancel' : ''}`,
+                  method: cancel ? 'POST' : 'GET',
+                })
         expectIdentity(raw, 'id', input[runKey])
         return p.run(raw, kind)
       },

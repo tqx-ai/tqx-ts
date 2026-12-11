@@ -14,6 +14,8 @@
 !packages/mcp-server/scripts/
 !packages/mcp-server/scripts/build-backtest-app.ts
 !packages/mcp-server/scripts/backtest-vite.ts
+!packages/mcp-server/scripts/build-factor-app.ts
+!packages/mcp-server/scripts/factor-vite.ts
 !LICENSE
 !plugins/
 !plugins/agent-plugin/

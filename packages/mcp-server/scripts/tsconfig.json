@@ -3,6 +3,13 @@
   "compilerOptions": {
     "types": ["node", "bun"]
   },
-  "include": ["build-backtest-app.ts", "dev-backtest-app.ts", "backtest-vite.ts"],
+  "include": [
+    "build-backtest-app.ts",
+    "dev-backtest-app.ts",
+    "backtest-vite.ts",
+    "build-factor-app.ts",
+    "dev-factor-app.ts",
+    "factor-vite.ts"
+  ],
   "exclude": []
 }

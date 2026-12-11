@@ -99,6 +99,7 @@ describe('Research MCP tools over authenticated HTTP', () => {
       'tqx_research_explore',
       'tqx_research_call',
       'tqx_open_backtest_view',
+      'tqx_open_factor_analysis_view',
     ])
     const [explore, call] = body.result.tools
     expect(explore['_meta'].securitySchemes).toEqual([{ type: 'oauth2', scopes: [] }])

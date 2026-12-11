@@ -15,7 +15,7 @@ RUN bun install --frozen-lockfile --filter @tqx-ai/mcp-server
 
 COPY tsconfig.json ./
 COPY packages/mcp-server/src ./packages/mcp-server/src
-COPY packages/mcp-server/scripts/build-backtest-app.ts packages/mcp-server/scripts/backtest-vite.ts ./packages/mcp-server/scripts/
+COPY packages/mcp-server/scripts/build-backtest-app.ts packages/mcp-server/scripts/backtest-vite.ts packages/mcp-server/scripts/build-factor-app.ts packages/mcp-server/scripts/factor-vite.ts ./packages/mcp-server/scripts/
 RUN bun run --cwd packages/mcp-server build:ui
 
 FROM docker.cnb.cool/liangyunzhijing/docker-sync/oven-bun:1.4.4-slim_amd64 AS runtime
