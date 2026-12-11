@@ -4,6 +4,22 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-11
+
+### Added
+
+- Add the interactive Qube Factor Analysis App (`tqx_open_factor_analysis_view`) to the MCP server
+  with factor curve charts, metrics panel, historical card recovery, and updated `tqx-research`
+  skill guidance.
+- Add the `tqx_user_info` MCP tool to read the authenticated user's profile and session info
+  (`uid`, `email`, `username`, `avatarUrl`, `scopes`) with no extra business scope required.
+
+### Changed
+
+- Remove the `tqx_ping` MCP tool and update setup guides, tests, and `@tqx-ai/dsh-plugin`
+  diagnostics to verify MCP connectivity with `tqx_research_explore`.
+- Clean up unused components and helpers in the Qube Backtest App UI.
+
 ## 0.10.0 - 2026-12-08
 
 This stable release includes the changes previewed in 0.10.0-beta.1 and 0.10.0-beta.2.
