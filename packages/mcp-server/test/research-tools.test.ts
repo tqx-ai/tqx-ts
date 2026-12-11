@@ -33,7 +33,6 @@ function setup() {
     tradingConfig: null,
     researchConfig,
     research: { fetch, exchange },
-    demoPing: false,
   })
   disposals.push(app.dispose)
   function rpc(

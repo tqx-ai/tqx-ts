@@ -2,18 +2,26 @@ import {
   CLIENT_CAPABILITIES_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from '@modelcontextprotocol/server'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { version } from '../package.json'
 import { createApp } from '../src/app'
 import { createOAuthFixture, testConfig } from './helpers/oauth'
 import { expectPngIcons } from './helpers/icons'
+import { researchConfig } from './helpers/research'
 
 const oauth = await createOAuthFixture()
 const accessToken = await oauth.sign()
+const disposals: Array<() => void> = []
 
-function testApp() {
-  return createApp({ config: testConfig, fetch: oauth.fetch })
+afterEach(() => {
+  disposals.splice(0).forEach((dispose) => dispose())
+})
+
+function testApp(options: Parameters<typeof createApp>[0] = {}) {
+  const app = createApp({ config: testConfig, fetch: oauth.fetch, ...options })
+  disposals.push(app.dispose)
+  return app
 }
 
 type ProtocolVersion = '2025-11-25' | '2026-07-28'
@@ -217,23 +225,13 @@ describe.each<ProtocolVersion>(['2025-11-25', '2026-07-28'])('MCP %s', (protocol
     }
   })
 
-  it('advertises tqx_ping with a required string name', async () => {
+  it('advertises empty tools without configured runtimes and honors cache hints', async () => {
     const response = await call('tools/list')
 
     const body = await readResponse(response, protocolVersion)
-    expectPngIcons(body.result.tools[0].icons)
     expect(body).toMatchObject({
       result: {
-        tools: [
-          {
-            name: 'tqx_ping',
-            inputSchema: {
-              type: 'object',
-              properties: { name: { type: 'string' } },
-              required: ['name'],
-            },
-          },
-        ],
+        tools: [],
       },
     })
     if (protocolVersion === '2026-07-28') {
@@ -244,26 +242,55 @@ describe.each<ProtocolVersion>(['2025-11-25', '2026-07-28'])('MCP %s', (protocol
     }
   })
 
-  it('returns pong for each concurrent caller', async () => {
-    const names = ['world', 'Alice', 'Bob', '']
+  it('advertises real tools with PNG icons and omits tqx_ping', async () => {
+    const researchApp = testApp({ tradingConfig: null, researchConfig })
+    const response = await request(researchApp, protocolVersion, 'tools/list', {}, 1)
+
+    const body = await readResponse(response, protocolVersion)
+    const tools = body.result.tools as Array<{
+      name: string
+      icons?: Parameters<typeof expectPngIcons>[0]
+    }>
+    expect(tools.map((tool) => tool.name)).not.toContain('tqx_ping')
+    const explore = tools.find((tool) => tool.name === 'tqx_research_explore')
+    expect(explore).toBeDefined()
+    expectPngIcons(explore!.icons!)
+  })
+
+  it('handles concurrent tool calls independently for each caller', async () => {
+    const researchApp = testApp({ tradingConfig: null, researchConfig })
+    const actions = ['factor.analysis.result.get', 'backtest.result.get', 'backtest.chart.get']
     const responses = await Promise.all(
-      names.map(async (name) => {
-        const response = await call('tools/call', { name: 'tqx_ping', arguments: { name } })
+      actions.map(async (action) => {
+        const response = await request(
+          researchApp,
+          protocolVersion,
+          'tools/call',
+          { name: 'tqx_research_explore', arguments: { action } },
+          1,
+        )
         return readResponse(response, protocolVersion)
       }),
     )
 
     responses.forEach((response, index) => {
       expect(response).toMatchObject({
-        result: { content: [{ type: 'text', text: `pong, ${names[index]}` }] },
+        result: { structuredContent: { action: actions[index] } },
       })
     })
   })
 
-  it.each([undefined, {}, { name: 42 }, { name: null }])(
-    'rejects invalid tqx_ping arguments: %j',
+  it.each([{ action: 42 }, { action: null }, { action: '' }, { unexpected: true }])(
+    'rejects invalid tqx_research_explore arguments: %j',
     async (args) => {
-      const response = await call('tools/call', { name: 'tqx_ping', arguments: args })
+      const researchApp = testApp({ tradingConfig: null, researchConfig })
+      const response = await request(
+        researchApp,
+        protocolVersion,
+        'tools/call',
+        { name: 'tqx_research_explore', arguments: args },
+        1,
+      )
 
       expect(await readResponse(response, protocolVersion)).toMatchObject({
         result: {
@@ -271,7 +298,7 @@ describe.each<ProtocolVersion>(['2025-11-25', '2026-07-28'])('MCP %s', (protocol
           content: [
             {
               type: 'text',
-              text: expect.stringContaining('Invalid arguments for tool tqx_ping: name:'),
+              text: expect.stringContaining('Invalid arguments for tool tqx_research_explore:'),
             },
           ],
         },

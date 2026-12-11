@@ -42,7 +42,6 @@ function setup() {
     fetch: oauth.fetch,
     tradingConfig,
     trading: { fetch, exchange, audit },
-    demoPing: false,
   })
   async function call(name: string, request: unknown, token = mcpToken, version = '2026-07-28') {
     const response = await rpc('tools/call', { name, arguments: { request } }, token, version)

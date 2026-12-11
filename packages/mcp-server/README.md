@@ -324,9 +324,9 @@ Configure `TQX_MCP_EXCHANGE_CLIENT_ID` and `TQX_MCP_EXCHANGE_CLIENT_SECRET` in b
 services with exactly the same values. The client ID is public configuration; the
 secret remains deployment-only.
 
-All tool names use the `tqx_` prefix, including the demonstration `tqx_ping`
-tool. Clients using the previous unprefixed names must refresh `tools/list` and
-update their tool references and allowlists; the old names are no longer registered.
+All tool names use the `tqx_` prefix. Clients using the previous unprefixed
+names must refresh `tools/list` and update their tool references and allowlists;
+the old names are no longer registered.
 
 | Tool                    | Request discriminator                             | Scope                                                     |
 | ----------------------- | ------------------------------------------------- | --------------------------------------------------------- |
@@ -428,10 +428,9 @@ Embedding hosts may configure `createApp({ trading: ... })` with `maxEntries`
 provider wait, including injected exchanges. `gatewayTimeoutMs` (10000) controls
 only trading HTTP requests; the two timeout budgets are independent.
 
-When trading is enabled in production, the demonstration `tqx_ping` tool is disabled
-by default, leaving six business tools. It remains available in development or
-authentication-only mode. Health checks and the MCP protocol ping remain usable.
-Research tools are enabled separately as described below.
+Health checks and the MCP protocol ping remain usable even when neither Trading
+nor Research is configured. Research tools are enabled separately as described
+below.
 
 ## Research tools
 
@@ -718,8 +717,7 @@ Discovery advertises all six TQX scopes, matching the API key permission groups:
 will request all six; clients can explicitly request a subset. Consent involving
 `trade:read`, `order:write`, or `ranking:read` requires selecting a single Agent or **All trading accounts** in tqx-web. Existing
 transactions and tokens retain their scopes; start a new authorization to request
-additional permissions. `tqx_ping` itself has no additional business scope requirement
-beyond a valid MCP token. Business tools are enabled separately through the Research and Trading configurations above.
+additional permissions. Business tools are enabled separately through the Research and Trading configurations above.
 
 This package does not implement Device Flow, an OAuth callback, an authorization
 server, or code/refresh-token storage. It does not call device authorization,
@@ -772,7 +770,7 @@ anonymous calls or bypass business permissions: order lookup requires `trade:rea
 signal lookup requires `order:write`, and the token provider checks the requested
 scope again before exchanging credentials. Execution-time lookup OAuth challenges
 include that invocation's exact scope, even though the static discovery list is
-empty. Bug reports, catalog exploration, and demo ping require
+empty. Bug reports and Research catalog exploration require
 a valid token without an additional business scope. Execution-time authorization
 failures return error results with `_meta["mcp/www_authenticate"]`, including the
 canonical resource metadata URL and OAuth error/description. Snapshot section
@@ -784,11 +782,13 @@ See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/bui
 
 ## Call a tool and test
 
-After the MCP client completes login, it can call `tqx_ping` with
-`params.arguments: {"name":"world"}`. The result contains
-`content: [{"type":"text","text":"pong, world"}]`. Use `tools/list` for its schema.
-Missing or non-string names produce `isError: true`; unknown tools return JSON-RPC
-error `-32602`, following the SDK's standard behavior.
+After the MCP client completes login, it can call `tqx_research_explore` with
+`params.arguments: {}` (when Research is enabled) or `tqx_trading_access` with
+`params.arguments: {"request":{}}` (when Trading is enabled) to confirm
+authenticated execution without requiring additional business scopes. Use
+`tools/list` for each tool's schema. Invalid tool arguments produce
+`isError: true`; unknown tools return JSON-RPC error `-32602`, following the
+SDK's standard behavior.
 
 `src/app.ts` provides an injectable Fetch app factory, `src/auth/` owns resource
 metadata, JWT verification and token exchange/caching, `src/trading/` owns the

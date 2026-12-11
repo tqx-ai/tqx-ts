@@ -55,8 +55,9 @@ The release workflow packs it after `bun run build` and publishes it as
    Keep the file owner-readable only (`chmod 600`). Do not commit the token or
    paste it into a conversation.
 
-4. Ask the agent to call `tqx_ping`. A successful response proves the token, the
-   transport, and discovery together; the other tools appear as
+4. Ask the agent to call `tqx_research_explore` with `{}` (or
+   `tqx_trading_access` with `{"request": {}}`). A successful response proves
+   the token, the transport, and discovery together; tools appear as
    `mcp__tqx__<tool>`.
 
 ## Behavior and limitations
@@ -84,7 +85,7 @@ node --check dist/dsh-plugin/index.js
 ```
 
 Then confirm in DSH that the bundle row is enabled, the skill catalog lists the
-four names, and `tqx_ping` returns a result.
+four names, and `tqx_research_explore` with `{}` returns a result.
 
 ## License
 

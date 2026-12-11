@@ -4,6 +4,7 @@ import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 
 import { testEnvironment } from './helpers/oauth'
+import { researchConfig } from './helpers/research'
 
 const exec = promisify(execFile)
 const appModule = new URL('../src/app.ts', import.meta.url).href
@@ -31,7 +32,7 @@ describe('Bun OAuth runtime', () => {
         sid: 'session', jti: 'token', scope: 'research:read', iat: now, exp: now + 60,
       }).setProtectedHeader({ alg: 'RS256', kid: 'bun-test' }).sign(keys.privateKey)
       const requests = []
-      const app = createApp({ config, fetch: async (url) => {
+      const app = createApp({ config, tradingConfig: null, researchConfig: ${JSON.stringify(researchConfig)}, fetch: async (url) => {
         requests.push(String(url))
         if (String(url).endsWith('/.well-known/oauth-authorization-server')) {
           return Response.json({ issuer: config.issuer, jwks_uri: config.issuer + '/.well-known/jwks.json' })
@@ -45,18 +46,20 @@ describe('Bun OAuth runtime', () => {
         method: 'POST', headers: {
           Host: '127.0.0.1', Authorization: 'Bearer ' + token,
           'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
-          'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'tqx_ping',
+          'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'tqx_research_explore',
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-          name: 'tqx_ping', arguments: { name: 'Bun' }, _meta: {
+          name: 'tqx_research_explore', arguments: {}, _meta: {
             'io.modelcontextprotocol/protocolVersion': '2026-07-28',
             'io.modelcontextprotocol/clientCapabilities': {},
           },
         } }),
       })
-      if (response.status !== 200 || (await response.json()).result.content[0].text !== 'pong, Bun') {
+      const payload = await response.json()
+      if (response.status !== 200 || !Array.isArray(payload.result?.structuredContent?.actions) || payload.result.structuredContent.actions.length === 0) {
         throw new Error('Authenticated MCP request failed')
       }
+      app.dispose()
       if (requests.length !== 2 || requests.some(url => url.includes('/device'))) {
         throw new Error('Unexpected discovery traffic')
       }

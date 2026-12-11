@@ -31,7 +31,6 @@ function setupServer(era: 'legacy' | 'modern') {
       researchGateway: runtime.gateway,
       researchStrategyCache: runtime.strategyCache,
       researchResourceCursorKey: runtime.resourceCursorKey,
-      demoPing: false,
     },
   )
   disposals.push(() => server.close())

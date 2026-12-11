@@ -56,9 +56,10 @@ interactive OAuth flow.
 4. **Authorized?** A `403` with an insufficient-scope challenge means the token
    is valid but lacks the scope that operation needs (`trade:read`,
    `order:write`, `research:read`, `research:write`, `research:run`).
-5. **Tools discovered?** Tools appear as `mcp__tqx__<tool>`. Call `tqx_ping`
-   first: it needs no business scope, so it separates transport and token
-   failures from scope failures.
+5. **Tools discovered?** Tools appear as `mcp__tqx__<tool>`. Call
+   `tqx_research_explore` with `{}` first: it needs no business scope and makes
+   no upstream call, so it separates transport and token failures from scope
+   failures.
 
 For each diagnostic response, state the current state, the evidence, the issue
 category, one next action, and the fallback path if that action fails.
@@ -68,9 +69,9 @@ category, one next action, and the fallback path if that action fails.
 Only report the connection as working after an authenticated tool call returns a
 result. Tool discovery alone is not proof: the TQX server allows anonymous
 discovery, so a visible `mcp__tqx__*` list confirms only that the endpoint
-answered. `tqx_ping` is the cheapest authenticated check; use
-`tqx_research_explore` with `{}` or `tqx_trading_access` with `{}` to confirm a
-business capability.
+answered. `tqx_research_explore` with `{}` is the cheapest authenticated check
+(no business scope required); use `tqx_trading_access` with `{"request": {}}`
+to confirm Trading access.
 
 ## Bug reports
 

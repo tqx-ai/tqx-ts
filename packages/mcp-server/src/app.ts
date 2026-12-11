@@ -83,7 +83,6 @@ export interface AppOptions extends VerifierOptions {
   research?: ResearchRuntimeOptions
   skills?: SkillsExtension | Promise<SkillsExtension> | null
   plugins?: Partial<Record<PluginTarget, PluginArchive | Promise<PluginArchive> | null>>
-  demoPing?: boolean
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -147,9 +146,6 @@ export function createApp(options: AppOptions = {}) {
         researchResourceCursorKey: researchRuntime?.resourceCursorKey,
         skills,
         now: options.now,
-        demoPing:
-          options.demoPing ??
-          ((!runtime && !researchRuntime) || process.env.NODE_ENV !== 'production'),
       })
     })
   const handler = createMcpHandler(async (context) => observeMcpServer(await factory(context)), {

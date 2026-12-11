@@ -2,20 +2,27 @@ import type { McpServerFactory } from '@modelcontextprotocol/server'
 import { McpServer, requireScopes } from '@modelcontextprotocol/server'
 import { toStandardJsonSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createApp } from '../src/app'
 import { createServer } from '../src/server'
 import { createOAuthFixture, testConfig } from './helpers/oauth'
+import { researchConfig } from './helpers/research'
 
 const oauth = await createOAuthFixture()
 const token = await oauth.sign()
+const disposals: Array<() => void> = []
+
+afterEach(() => {
+  disposals.splice(0).forEach((dispose) => dispose())
+})
 
 function call(
   app: ReturnType<typeof createApp>,
   authorization?: string,
-  tool = 'tqx_ping',
+  tool = 'tqx_research_explore',
   url = 'http://127.0.0.1/mcp',
+  args: Record<string, unknown> = {},
 ) {
   return app.request(url, {
     method: 'POST',
@@ -35,7 +42,7 @@ function call(
       method: 'tools/call',
       params: {
         name: tool,
-        arguments: { name: 'world' },
+        arguments: args,
         _meta: {
           'io.modelcontextprotocol/protocolVersion': '2026-07-28',
           'io.modelcontextprotocol/clientCapabilities': {},
@@ -102,7 +109,13 @@ describe('authenticated MCP requests', () => {
   })
 
   it('allows anonymous modern discovery with the same tool catalog as an authenticated client', async () => {
-    const app = createApp({ config: testConfig, fetch: oauth.fetch })
+    const app = createApp({
+      config: testConfig,
+      fetch: oauth.fetch,
+      tradingConfig: null,
+      researchConfig,
+    })
+    disposals.push(app.dispose)
     const discover = await discovery(app, 'server/discover', { modern: true })
     expect(discover.status).toBe(200)
     expect((await discover.json()).result.capabilities).toHaveProperty('tools')
@@ -113,7 +126,9 @@ describe('authenticated MCP requests', () => {
     })
     expect(anonymous.status).toBe(200)
     expect(authenticated.status).toBe(200)
-    expect((await anonymous.json()).result.tools).toEqual((await authenticated.json()).result.tools)
+    const anonymousTools = (await anonymous.json()).result.tools
+    expect(anonymousTools.length).toBeGreaterThan(0)
+    expect(anonymousTools).toEqual((await authenticated.json()).result.tools)
     expect((await call(app)).status).toBe(401)
     expect((await call(app, `Bearer ${token}`)).status).toBe(200)
   })
@@ -156,7 +171,7 @@ describe('authenticated MCP requests', () => {
       headers: { Host: '127.0.0.1', 'Content-Type': 'application/json' },
       body: JSON.stringify([
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tqx_ping' } },
+        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tqx_research_explore' } },
       ]),
     })
     expect(response.status).toBe(401)
@@ -185,7 +200,7 @@ describe('authenticated MCP requests', () => {
     const response = await call(
       app,
       undefined,
-      'tqx_ping',
+      'tqx_research_explore',
       `http://127.0.0.1/mcp?access_token=${token}`,
     )
     expect(response.status).toBe(401)
@@ -197,13 +212,17 @@ describe('authenticated MCP requests', () => {
   })
 
   it('passes each verified identity into its own request factory', async () => {
-    const factory = vi.fn<McpServerFactory>(createServer)
+    const factory = vi.fn<McpServerFactory>((context) => {
+      const server = createServer(context)
+      server.registerTool('echo', {}, async () => ({ content: [{ type: 'text', text: 'ok' }] }))
+      return server
+    })
     const app = createApp({ config: testConfig, fetch: oauth.fetch, serverFactory: factory })
     const users = ['alice', 'bob', 'carol']
     const responses = await Promise.all(
       users.map(async (sub) => {
         const accessToken = await oauth.sign({ sub, client_id: `${sub}-client`, jti: `${sub}-jti` })
-        return call(app, `Bearer ${accessToken}`)
+        return call(app, `Bearer ${accessToken}`, 'echo')
       }),
     )
     expect(responses.map((response) => response.status)).toEqual([200, 200, 200])
@@ -240,7 +259,7 @@ describe('authenticated MCP requests', () => {
         return server
       },
     })
-    const response = await call(app, `Bearer ${token}`, 'protected')
+    const response = await call(app, `Bearer ${token}`, 'protected', undefined, { name: 'world' })
     expect(response.status).toBe(403)
     expect(response.headers.get('WWW-Authenticate')).toContain('error="insufficient_scope"')
     expect(response.headers.get('WWW-Authenticate')).toContain('scope="research:run"')
@@ -251,6 +270,8 @@ describe('authenticated MCP requests', () => {
       app,
       `Bearer ${await oauth.sign({ scope: 'research:read research:run' })}`,
       'protected',
+      undefined,
+      { name: 'world' },
     )
     expect(authorized.status).toBe(200)
     expect(execute).toHaveBeenCalledTimes(1)

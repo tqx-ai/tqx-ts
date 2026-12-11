@@ -98,7 +98,6 @@ function setup(webBaseUrl = 'https://web.example.test', rawOverride: Record<stri
     tradingConfig: null,
     researchConfig,
     research: { fetch, exchange },
-    demoPing: false,
   })
   disposals.push(app.dispose)
 

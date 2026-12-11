@@ -16,7 +16,6 @@ function icon(name: string): Icon[] {
 export const serverIcons = icon('tqx')
 
 export const toolIcons = {
-  tqx_ping: icon('ping'),
   tqx_research_explore: icon('research-explore'),
   tqx_research_call: icon('research-call'),
   tqx_trading_snapshot: icon('snapshot'),

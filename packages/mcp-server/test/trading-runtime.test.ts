@@ -58,7 +58,7 @@ describe('Bun trading runtime', () => {
         return Response.json({ code: '0', message: 'success', data, request_id: 'runtime-request' })
       }
       const app = createApp({ config, tradingConfig: ${JSON.stringify(tradingConfig)}, fetch,
-        trading: { audit: () => undefined }, demoPing: false,
+        trading: { audit: () => undefined },
       })
       async function call(name, request) {
         const response = await app.request('http://127.0.0.1/mcp', {

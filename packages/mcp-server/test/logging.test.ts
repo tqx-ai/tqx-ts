@@ -10,11 +10,13 @@ import {
   resolvePrettyColor,
 } from '../src/utils/logger'
 import { createOAuthFixture, testConfig } from './helpers/oauth'
+import { researchConfig } from './helpers/research'
 import { envelope, signal, tradingConfig } from './helpers/trading'
 
 const oauth = await createOAuthFixture()
 const token = await oauth.sign()
 const records: Record<string, unknown>[] = []
+const disposals: Array<() => void> = []
 const detach = ['http', 'protocol', 'auth', 'token-exchange', 'gateway', 'audit'].map((name) =>
   getLogger(name).attachTransport((record) => {
     records.push(JSON.parse(JSON.stringify(record)))
@@ -22,6 +24,7 @@ const detach = ['http', 'protocol', 'auth', 'token-exchange', 'gateway', 'audit'
 )
 
 afterEach(() => {
+  disposals.splice(0).forEach((dispose) => dispose())
   records.length = 0
   vi.unstubAllEnvs()
 })
@@ -34,7 +37,13 @@ function call(
   modern = true,
   query = '',
 ) {
-  const app = createApp({ config: testConfig, fetch: oauth.fetch, tradingConfig: null })
+  const app = createApp({
+    config: testConfig,
+    fetch: oauth.fetch,
+    tradingConfig: null,
+    researchConfig,
+  })
+  disposals.push(app.dispose)
   return app.request(`http://127.0.0.1/mcp?secret=never-log-query${query}`, {
     method: 'POST',
     headers: {
@@ -76,8 +85,8 @@ describe('MCP logging', () => {
   it('isolates query, header and URL-only skill contexts across concurrent requests', async () => {
     const responses = await Promise.all([
       call(
-        'tqx_ping',
-        { name: 'query' },
+        'tqx_research_explore',
+        {},
         31,
         {
           'X-TQX-Distribution': 'mcp-url',
@@ -86,11 +95,11 @@ describe('MCP logging', () => {
         true,
         '&tqx_distribution=agent-plugin&tqx_skill_bundle_version=1.2.3',
       ),
-      call('tqx_ping', { name: 'header' }, 32, {
+      call('tqx_research_explore', {}, 32, {
         'X-TQX-Distribution': 'agent-plugin',
         'X-TQX-Skill-Bundle-Version': '0.8.0',
       }),
-      call('tqx_ping', { name: 'url' }, 33),
+      call('tqx_research_explore', {}, 33),
     ])
     expect(responses.map((response) => response.status)).toEqual([200, 200, 200])
     await Promise.all(responses.map((response) => response.text()))
@@ -125,8 +134,8 @@ describe('MCP logging', () => {
 
   it('records concurrent request identities, tool results and safe client metadata', async () => {
     const responses = await Promise.all([
-      call('tqx_ping', { name: 'never-log-arguments' }, 11),
-      call('tqx_ping', { name: 'second' }, 22),
+      call('tqx_research_explore', { action: 'backtest.result.get' }, 11),
+      call('tqx_research_explore', { action: 'backtest.chart.get' }, 22),
     ])
     await Promise.all(responses.map((response) => response.text()))
     const completed = events('mcp.request_completed')
@@ -141,12 +150,12 @@ describe('MCP logging', () => {
     })
     for (const response of responses) expect(response.headers.get('X-Request-ID')).toBeTruthy()
     const serialized = JSON.stringify(records)
-    for (const secret of [token, 'never-log-query', 'never-log-arguments'])
+    for (const secret of [token, 'never-log-query', 'backtest.result.get', 'backtest.chart.get'])
       expect(serialized).not.toContain(secret)
   })
 
   it.each([
-    ['tqx_ping', {}, 'tool_error'],
+    ['tqx_research_explore', { action: 42 }, 'tool_error'],
     ['unknown', {}, 'protocol_error'],
   ])('records %s failures returned by the SDK', async (name, args, result) => {
     await (await call(name, args)).text()
@@ -154,9 +163,15 @@ describe('MCP logging', () => {
   })
 
   it('records legacy SSE tool completion without buffering the response', async () => {
-    const response = await call('tqx_ping', { name: 'legacy' }, 9, {}, false)
+    const response = await call(
+      'tqx_research_explore',
+      { action: 'backtest.result.get' },
+      9,
+      {},
+      false,
+    )
     expect(response.headers.get('Content-Type')).toContain('text/event-stream')
-    expect(await response.text()).toContain('pong, legacy')
+    expect(await response.text()).toContain('backtest.result.get')
     expect(events('mcp.request_completed')).toEqual([
       expect.objectContaining({ result: 'success' }),
     ])

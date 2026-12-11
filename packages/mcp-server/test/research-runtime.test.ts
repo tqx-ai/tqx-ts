@@ -18,7 +18,7 @@ describe('Bun Research runtime', () => {
       const config = ${JSON.stringify(testConfig)}
       const researchConfig = ${JSON.stringify(researchConfig)}
       let exchanges = 0
-      const app = createApp({ config, tradingConfig: null, researchConfig, demoPing: false,
+      const app = createApp({ config, tradingConfig: null, researchConfig,
         verifier: { verifyAccessToken: async (token) => ({ token, clientId: 'bun-client',
           expiresAt: Math.floor(Date.now()/1000)+3600, scopes: ['research:read'], resource: new URL(config.resourceUrl),
           extra: { sub: 'bun-research-user' } }) },
