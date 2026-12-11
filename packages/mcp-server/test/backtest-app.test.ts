@@ -19,7 +19,7 @@ const runToken = await oauth.sign({ scope: 'research:run' })
 const disposals: Array<() => void> = []
 const buildWebBaseUrl = 'https://ignored-build-web.example.test'
 beforeAll(() => {
-  execFileSync('bun', ['run', '--cwd', 'packages/mcp-server', 'build:ui'], {
+  execFileSync('bun', ['packages/mcp-server/scripts/build-backtest-app.ts'], {
     stdio: 'pipe',
     env: { ...process.env, NODE_ENV: 'production', TQX_WEB_BASE_URL: buildWebBaseUrl },
   })
@@ -150,6 +150,7 @@ describe('Qube MCP Apps integration', () => {
       'tqx_research_explore',
       'tqx_research_call',
       'tqx_open_backtest_view',
+      'tqx_open_factor_analysis_view',
     ])
     expect(
       apps.find((tool: { name: string }) => tool.name === 'tqx_research_call')['_meta'].ui,
@@ -362,7 +363,7 @@ describe('Qube MCP Apps integration', () => {
     const first = (await s.rpc('resources/list')).body.result
     expect(first.resources).toHaveLength(50)
     expect(first.resources[0].uri).toBe(REPORT_URI)
-    expect(new URL(String(s.fetch.mock.calls[0]?.[0])).searchParams.get('limit')).toBe('49')
+    expect(new URL(String(s.fetch.mock.calls[0]?.[0])).searchParams.get('limit')).toBe('48')
     const next = (await s.rpc('resources/list', { cursor: first.nextCursor })).body.result
     expect(next.resources).toEqual([])
     expect(next.nextCursor).toBeUndefined()

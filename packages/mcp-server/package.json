@@ -6,11 +6,12 @@
   "module": "src/index.ts",
   "scripts": {
     "build": "bun run build:ui",
-    "build:ui": "bun scripts/build-backtest-app.ts",
+    "build:ui": "bun scripts/build-backtest-app.ts && bun scripts/build-factor-app.ts",
     "dev": "bun scripts/dev.mts",
     "dev:backtest-app": "bun scripts/dev-backtest-app.ts",
+    "dev:factor-app": "bun scripts/dev-factor-app.ts",
     "start": "bun run build:ui && bun src/index.ts",
-    "typecheck:ui": "vue-tsc --noEmit -p src/ui/qube/backtest/tsconfig.json"
+    "typecheck:ui": "vue-tsc --noEmit -p src/ui/qube/backtest/tsconfig.json && vue-tsc --noEmit -p src/ui/qube/factor/tsconfig.json"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",

@@ -675,10 +675,8 @@ packages/mcp-server/
       use-report.ts                  # 每次挂载的 host 生命周期、报告与刷新
       format.ts                      # 日期、数字及身份格式化
       components/
+        BacktestCurve.vue            # 精简曲线视图与加载/空态
         MetricsPanel.vue             # 指标与释义
-        EquityChart.vue              # 曲线控件、选区与异步查询
-        ResultsTable.vue             # 搜索、分页与旧响应隔离
-        FrozenParameters.vue         # 冻结参数
         BrandSignature.vue           # 卡片外的 TQX 署名
       chart.ts                       # 曲线、样本定位、tooltip 与图表销毁
       styles.css                     # 液态玻璃、响应式与焦点样式

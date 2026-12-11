@@ -545,7 +545,8 @@ independent. Vite 8 and vite-plugin-singlefile build the resource.
 ```bash
 # Run from the workspace root with synthetic data.
 bun run --cwd packages/mcp-server dev:backtest-app
-# Build the static resource used by the server and simulator.
+bun run --cwd packages/mcp-server dev:factor-app
+# Build the static resources used by the server and simulators.
 bun run --cwd packages/mcp-server build:ui
 ```
 
@@ -598,6 +599,26 @@ approval. Those checks still require a real authorized run and target host. Publ
 ChatGPT UI submission also requires a confirmed component origin (`_meta.ui.domain`);
 no domain is invented or enabled by this implementation. See the
 [design and acceptance boundaries](docs/backtest-mcp-app-design.md).
+
+### Qube Factor Analysis App
+
+After a user-requested factor analysis reaches `status=succeeded`, the agent
+should automatically call `tqx_open_factor_analysis_view({type:"qube",analysisId})`,
+using the submission's root `id` internally. It requires `research:read` and binds
+`ui://tqx/qube/factor/analysis-v1.html` (`text/html;profile=mcp-app`). Model-visible
+content carries a bounded summary with up to 48 group-return preview points when
+available, while `_meta["tqx.trade/factor-analysis-view"]` holds the full multi-series
+cumulative group return chart (up to 600 points).
+
+The compact card displays the factor title, market/universe/period subtitle, an
+interactive multi-series cumulative group return chart (toggleable series legend and
+hover/keyboard inspection), six key metrics (factor return, annualized return,
+Sharpe ratio, max drawdown, mean IC, Rank IC), **Analyze**, `Factor ID`, **View details**
+linking directly to `<TQX_WEB_BASE_URL>/qube/factors/<factorId>?run=<analysisId>&factor_view=analyses`,
+and **Painted by TQX** below the card. Recovery without `_meta` reuses `tqx_research_call`
+with `factor.analysis.get` and `factor.analysis.result.get`. Run `dev:factor-app`
+(default `http://127.0.0.1:53044/`, override with `TQX_FACTOR_APP_DEV_PORT`) for local
+sandbox and HMR previews.
 
 ### Research resources and prompts
 

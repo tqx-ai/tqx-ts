@@ -3,6 +3,7 @@ import { createMcpHandler, InMemoryTransport } from '@modelcontextprotocol/serve
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { REPORT_MIME, REPORT_URI } from '../src/apps/qube/backtest/resource'
+import { FACTOR_REPORT_URI } from '../src/apps/qube/factor/resource'
 import { createServer } from '../src/server'
 import { envelope, researchAuth, setupResearch } from './helpers/research'
 
@@ -59,7 +60,9 @@ describe('client capabilities compatibility', () => {
     async (apps) => {
       const client = await connectLegacy(apps)
       const result = await client.listResources()
-      expect(result.resources.map((resource) => resource.uri)).toEqual(apps ? [REPORT_URI] : [])
+      expect(result.resources.map((resource) => resource.uri)).toEqual(
+        apps ? [REPORT_URI, FACTOR_REPORT_URI] : [],
+      )
     },
   )
 
@@ -98,7 +101,7 @@ describe('client capabilities compatibility', () => {
       expect(response.status).toBe(200)
       const body = await response.json()
       expect(body.result.resources.map((resource: { uri: string }) => resource.uri)).toEqual(
-        apps ? [REPORT_URI] : [],
+        apps ? [REPORT_URI, FACTOR_REPORT_URI] : [],
       )
       expect(legacyGetter).not.toHaveBeenCalled()
     },

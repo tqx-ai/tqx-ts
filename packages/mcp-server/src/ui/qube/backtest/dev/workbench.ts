@@ -206,7 +206,7 @@ window.addEventListener('message', (event) => {
       protocolVersion: '2026-01-26',
       hostInfo: { name: 'TQX local simulator', version: '1.0.0' },
       hostCapabilities: limited.checked
-        ? {}
+        ? { openLinks: {} }
         : { serverTools: {}, message: { text: {} }, updateModelContext: {}, openLinks: {} },
       hostContext: context(),
     }
@@ -264,7 +264,6 @@ window.addEventListener('message', (event) => {
     )
   } else if (message.method === 'ui/open-link') {
     if (
-      limited.checked ||
       typeof args.url !== 'string' ||
       !/^https:\/\/www\.tqx\.ai\/qube\/strategies\/[a-f\d]{24}$/i.test(args.url)
     ) {
