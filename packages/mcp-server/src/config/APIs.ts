@@ -1,4 +1,7 @@
 const APIs = {
+  // User API
+  USER_INFO: 'user/info',
+
   // Trading API
   AUTH_VERIFY: '/openapi/v1/auth/verify',
   ACCOUNT: '/openapi/v1/trading/account',

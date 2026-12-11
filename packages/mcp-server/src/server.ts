@@ -15,6 +15,7 @@ import { registerOrder } from './tools/trading/order'
 import { registerControl } from './tools/trading/control'
 import { registerBugReportPrompt } from './tools/bug-report/prompt'
 import { registerBugReport } from './tools/bug-report/submit'
+import { registerUserInfoTool } from './tools/user/info'
 import type { TradingGateway } from './trading/gateway'
 import type { ResearchGateway } from './research/gateway'
 import { registerInspectStrategyPrompt } from './research/prompts/inspect-strategy'
@@ -81,6 +82,7 @@ export function createServer(
       now: options.now,
     })
     registerFactorReportResource(server, context?.authInfo, options.webBaseUrl)
+    registerUserInfoTool(server, { auth: context?.authInfo, gateway: options.researchGateway })
     registerStrategyResources(server, strategyContext)
     registerFactorResources(server, strategyContext)
     registerResearchResourceList(

@@ -460,10 +460,11 @@ existing MCP login and HTTP Bearer authentication remain required for both tools
 Tests exercise injected gateways and exchanges; acceptance by a deployed AS and
 Research gateway must be verified in that environment before enabling production.
 
-| Tool                   | Input                                                  | Behavior                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tqx_research_explore` | `{ action?: string }`                                  | Omit action for all deployed names and descriptions; specify one for input/output JSON Schema, Markdown examples, related docs and composition guidance. No business scope or upstream call is required. |
-| `tqx_research_call`    | `{ action: string, input: object, confirm?: boolean }` | Execute the action using its exact schema and scope. Deletion requires outer `confirm=true`.                                                                                                             |
+| Tool                   | Input                                                  | Behavior                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tqx_user_info`        | `{}`                                                   | Read the authenticated TQX user profile and session info (`uid`, `email`, `username`, `avatarUrl`, `scopes`) via `GET /tqxApi/user/info` using a scope-free token exchange. Requires a valid MCP session and no extra business scope. |
+| `tqx_research_explore` | `{ action?: string }`                                  | Omit action for all deployed names and descriptions; specify one for input/output JSON Schema, Markdown examples, related docs and composition guidance. No business scope or upstream call is required.                              |
+| `tqx_research_call`    | `{ action: string, input: object, confirm?: boolean }` | Execute the action using its exact schema and scope. Deletion requires outer `confirm=true`.                                                                                                                                          |
 
 Research arguments are at the tool root (there is no `request` wrapper):
 
@@ -770,7 +771,7 @@ anonymous calls or bypass business permissions: order lookup requires `trade:rea
 signal lookup requires `order:write`, and the token provider checks the requested
 scope again before exchanging credentials. Execution-time lookup OAuth challenges
 include that invocation's exact scope, even though the static discovery list is
-empty. Bug reports and Research catalog exploration require
+empty. Bug reports, user info, and Research catalog exploration require
 a valid token without an additional business scope. Execution-time authorization
 failures return error results with `_meta["mcp/www_authenticate"]`, including the
 canonical resource metadata URL and OAuth error/description. Snapshot section
@@ -794,8 +795,7 @@ SDK's standard behavior.
 metadata, JWT verification and token exchange/caching, `src/trading/` owns the
 independent gateway contracts and transport, `src/tools/trading/` owns the five
 trading tool handlers, `src/research/` owns the two Research tools, action contracts,
-documentation and independent Research gateway, `src/tools/bug-report/` owns the bug-report tool and
-prompt, `src/server.ts` registers tools and prompts, and `src/index.ts` is the
+documentation and independent Research gateway, `src/tools/bug-report/` owns the bug-report tool and prompt, `src/tools/user/` owns the `tqx_user_info` tool, `src/server.ts` registers tools and prompts, and `src/index.ts` is the
 Bun entry. Reusable helpers live in `src/utils/`, with configuration parsing
 helpers in `src/utils/config.ts`. Other runtimes can serve `createApp().fetch` through an HTTP
 adapter. Tests run the core under Node/Vitest and exercise authentication under Bun.

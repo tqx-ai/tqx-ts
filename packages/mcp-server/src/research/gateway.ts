@@ -1,6 +1,7 @@
 import type { AuthInfo } from '@modelcontextprotocol/server'
 
 import type { ApiTokenProvider } from '../auth/api-token-provider'
+import APIs from '../config/APIs'
 import { readJson } from '../utils/http-json'
 import { withTimeout } from '../utils/timeout'
 import { ResearchError } from './errors'
@@ -75,13 +76,6 @@ export class ResearchGateway {
     scope: ResearchScope,
     request: ResearchRequest,
   ): Promise<Record<string, unknown>> {
-    const principal = JSON.stringify([auth.extra?.sub, auth.clientId])
-    const active = this.#principals.get(principal) ?? 0
-    if (
-      this.#active >= (this.options.maxConcurrent ?? 100) ||
-      active >= (this.options.maxPerPrincipal ?? 4)
-    )
-      throw new ResearchError('BUSY', 'Research gateway busy; retry later')
     // Only registry-built relative resource paths can reach the gateway.
     if (
       !/^qube\/api\/(?:factors|strategies|factor-analyses|strategy-backtests|factor-versions|strategy-versions|factor-tunings|strategy-tunings)(?:\/(?:[0-9a-f]{24}|source|validate|analyses|backtests|cancel|versions|restore|analysis-snapshots|result|chart|tunings|rerun|apply))*$/.test(
@@ -89,24 +83,44 @@ export class ResearchGateway {
       )
     )
       throw new ResearchError('INVALID_INPUT', 'Unsupported Research path')
-    this.#active += 1
-    this.#principals.set(principal, active + 1)
     const write =
       scope !== 'research:read' || (request.method !== undefined && request.method !== 'GET')
+    return this.#run(auth, [scope], write, request)
+  }
+
+  async getUserInfo(auth: AuthInfo): Promise<Record<string, unknown>> {
+    return this.#run(auth, [], false, { path: APIs.USER_INFO, method: 'GET' })
+  }
+
+  async #run(
+    auth: AuthInfo,
+    scopes: readonly string[],
+    write: boolean,
+    request: ResearchRequest,
+  ): Promise<Record<string, unknown>> {
+    const principal = JSON.stringify([auth.extra?.sub, auth.clientId])
+    const active = this.#principals.get(principal) ?? 0
+    if (
+      this.#active >= (this.options.maxConcurrent ?? 100) ||
+      active >= (this.options.maxPerPrincipal ?? 4)
+    )
+      throw new ResearchError('BUSY', 'Research gateway busy; retry later')
+    this.#active += 1
+    this.#principals.set(principal, active + 1)
     try {
-      let token = await this.tokens.get(auth, [scope], write)
+      let token = await this.tokens.get(auth, scopes, write)
       try {
         return await this.#execute(token.token, request, write)
       } catch (error) {
         if (!(error instanceof ResearchError) || error.details?.status !== 401) throw error
-        await this.tokens.invalidate(auth, [scope], token)
+        await this.tokens.invalidate(auth, scopes, token)
         if (write) throw error
-        token = await this.tokens.get(auth, [scope], false)
+        token = await this.tokens.get(auth, scopes, false)
         try {
           return await this.#execute(token.token, request, false)
         } catch (retryError) {
           if (retryError instanceof ResearchError && retryError.details?.status === 401)
-            await this.tokens.invalidate(auth, [scope], token)
+            await this.tokens.invalidate(auth, scopes, token)
           throw retryError
         }
       }
