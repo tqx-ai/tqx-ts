@@ -24,7 +24,7 @@ const disposals: Array<() => void> = []
 const buildWebBaseUrl = 'https://ignored-build-web.example.test'
 
 beforeAll(() => {
-  execFileSync('bun', ['run', '--cwd', 'packages/mcp-server', 'build:ui'], {
+  execFileSync('bun', ['packages/mcp-server/scripts/build-factor-app.ts'], {
     stdio: 'pipe',
     env: { ...process.env, NODE_ENV: 'production', TQX_WEB_BASE_URL: buildWebBaseUrl },
   })
