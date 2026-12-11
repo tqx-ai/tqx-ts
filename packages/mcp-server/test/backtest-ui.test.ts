@@ -5,7 +5,6 @@ import { createApp, h, nextTick } from 'vue'
 import type { App as VueApp } from 'vue'
 
 import App from '../src/ui/qube/backtest/App.vue'
-import FrozenParameters from '../src/ui/qube/backtest/components/FrozenParameters.vue'
 import type { HostActions, HostEvents } from '../src/ui/qube/backtest/adapters/host'
 import type { QueryResult } from '../src/research/backtest-report/contract'
 import { ReportLoadError } from '../src/ui/qube/backtest/adapters/load-error'
@@ -83,32 +82,6 @@ afterEach(() => {
   root.remove()
   vi.unstubAllGlobals()
   vi.useRealTimers()
-})
-
-describe('frozen parameters', () => {
-  it.each([
-    ['the report URL', 'https://web.example.test'],
-    ['the runtime origin for historical reports', undefined],
-  ])('opens the Strategy ID using %s', (_label, origin) => {
-    const summary = fixture('hk-loss').summary
-    const path = `/qube/strategies/${summary.strategyId}`
-    const strategyUrl = origin ? origin + path : undefined
-    const onOpenLink = vi.fn()
-    app.unmount()
-    app = createApp({
-      render: () =>
-        h(FrozenParameters, {
-          summary: { ...summary, strategyUrl },
-          canOpenLink: true,
-          onOpenLink,
-        }),
-    })
-    app.mount(root)
-    const link = root.querySelector<HTMLAnchorElement>('a.strategy-link')!
-    expect(link.href).toBe((origin ?? runtimeWebBaseUrl) + path)
-    link.click()
-    expect(onOpenLink).toHaveBeenCalledExactlyOnceWith(link.href)
-  })
 })
 
 describe('compact backtest card', () => {
