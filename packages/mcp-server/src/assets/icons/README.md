@@ -1,6 +1,6 @@
 # MCP icons
 
-The server, its nine tools, two prompts, and three Research resource templates use
+The server, its tools, two prompts, and three Research resource templates use
 48 x 48 PNG icons embedded as `data:` URIs.
 Each icon has a near-black (`#030303`) background. The server keeps the original
 white TQX logomark; tool, prompt, and resource artwork uses TQX yellow (`#ffff3a`). Icons
@@ -37,5 +37,4 @@ through their resource template.
 | order         | ArrowsExchange        |
 | control       | AdjustmentsHorizontal |
 | bug-report    | Bug                   |
-| ping          | Activity              |
 | research-call | Flask                 |

@@ -146,7 +146,6 @@ function setup(options?: {
       strategyCacheTtlMs: options?.strategyCacheTtlMs,
     },
     now,
-    demoPing: false,
   })
   disposals.push(app.dispose)
 

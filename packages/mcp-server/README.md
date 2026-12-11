@@ -324,9 +324,9 @@ Configure `TQX_MCP_EXCHANGE_CLIENT_ID` and `TQX_MCP_EXCHANGE_CLIENT_SECRET` in b
 services with exactly the same values. The client ID is public configuration; the
 secret remains deployment-only.
 
-All tool names use the `tqx_` prefix, including the demonstration `tqx_ping`
-tool. Clients using the previous unprefixed names must refresh `tools/list` and
-update their tool references and allowlists; the old names are no longer registered.
+All tool names use the `tqx_` prefix. Clients using the previous unprefixed
+names must refresh `tools/list` and update their tool references and allowlists;
+the old names are no longer registered.
 
 | Tool                    | Request discriminator                             | Scope                                                     |
 | ----------------------- | ------------------------------------------------- | --------------------------------------------------------- |
@@ -428,10 +428,9 @@ Embedding hosts may configure `createApp({ trading: ... })` with `maxEntries`
 provider wait, including injected exchanges. `gatewayTimeoutMs` (10000) controls
 only trading HTTP requests; the two timeout budgets are independent.
 
-When trading is enabled in production, the demonstration `tqx_ping` tool is disabled
-by default, leaving six business tools. It remains available in development or
-authentication-only mode. Health checks and the MCP protocol ping remain usable.
-Research tools are enabled separately as described below.
+Health checks and the MCP protocol ping remain usable even when neither Trading
+nor Research is configured. Research tools are enabled separately as described
+below.
 
 ## Research tools
 
@@ -461,10 +460,11 @@ existing MCP login and HTTP Bearer authentication remain required for both tools
 Tests exercise injected gateways and exchanges; acceptance by a deployed AS and
 Research gateway must be verified in that environment before enabling production.
 
-| Tool                   | Input                                                  | Behavior                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tqx_research_explore` | `{ action?: string }`                                  | Omit action for all deployed names and descriptions; specify one for input/output JSON Schema, Markdown examples, related docs and composition guidance. No business scope or upstream call is required. |
-| `tqx_research_call`    | `{ action: string, input: object, confirm?: boolean }` | Execute the action using its exact schema and scope. Deletion requires outer `confirm=true`.                                                                                                             |
+| Tool                   | Input                                                  | Behavior                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tqx_user_info`        | `{}`                                                   | Read the authenticated TQX user profile and session info (`uid`, `email`, `username`, `avatarUrl`, `scopes`) via `GET /tqxApi/user/info` using a scope-free token exchange. Requires a valid MCP session and no extra business scope. |
+| `tqx_research_explore` | `{ action?: string }`                                  | Omit action for all deployed names and descriptions; specify one for input/output JSON Schema, Markdown examples, related docs and composition guidance. No business scope or upstream call is required.                              |
+| `tqx_research_call`    | `{ action: string, input: object, confirm?: boolean }` | Execute the action using its exact schema and scope. Deletion requires outer `confirm=true`.                                                                                                                                          |
 
 Research arguments are at the tool root (there is no `request` wrapper):
 
@@ -718,8 +718,7 @@ Discovery advertises all six TQX scopes, matching the API key permission groups:
 will request all six; clients can explicitly request a subset. Consent involving
 `trade:read`, `order:write`, or `ranking:read` requires selecting a single Agent or **All trading accounts** in tqx-web. Existing
 transactions and tokens retain their scopes; start a new authorization to request
-additional permissions. `tqx_ping` itself has no additional business scope requirement
-beyond a valid MCP token. Business tools are enabled separately through the Research and Trading configurations above.
+additional permissions. Business tools are enabled separately through the Research and Trading configurations above.
 
 This package does not implement Device Flow, an OAuth callback, an authorization
 server, or code/refresh-token storage. It does not call device authorization,
@@ -772,7 +771,7 @@ anonymous calls or bypass business permissions: order lookup requires `trade:rea
 signal lookup requires `order:write`, and the token provider checks the requested
 scope again before exchanging credentials. Execution-time lookup OAuth challenges
 include that invocation's exact scope, even though the static discovery list is
-empty. Bug reports, catalog exploration, and demo ping require
+empty. Bug reports, user info, and Research catalog exploration require
 a valid token without an additional business scope. Execution-time authorization
 failures return error results with `_meta["mcp/www_authenticate"]`, including the
 canonical resource metadata URL and OAuth error/description. Snapshot section
@@ -784,18 +783,19 @@ See the [OpenAI authentication guide](https://developers.openai.com/apps-sdk/bui
 
 ## Call a tool and test
 
-After the MCP client completes login, it can call `tqx_ping` with
-`params.arguments: {"name":"world"}`. The result contains
-`content: [{"type":"text","text":"pong, world"}]`. Use `tools/list` for its schema.
-Missing or non-string names produce `isError: true`; unknown tools return JSON-RPC
-error `-32602`, following the SDK's standard behavior.
+After the MCP client completes login, it can call `tqx_research_explore` with
+`params.arguments: {}` (when Research is enabled) or `tqx_trading_access` with
+`params.arguments: {"request":{}}` (when Trading is enabled) to confirm
+authenticated execution without requiring additional business scopes. Use
+`tools/list` for each tool's schema. Invalid tool arguments produce
+`isError: true`; unknown tools return JSON-RPC error `-32602`, following the
+SDK's standard behavior.
 
 `src/app.ts` provides an injectable Fetch app factory, `src/auth/` owns resource
 metadata, JWT verification and token exchange/caching, `src/trading/` owns the
 independent gateway contracts and transport, `src/tools/trading/` owns the five
 trading tool handlers, `src/research/` owns the two Research tools, action contracts,
-documentation and independent Research gateway, `src/tools/bug-report/` owns the bug-report tool and
-prompt, `src/server.ts` registers tools and prompts, and `src/index.ts` is the
+documentation and independent Research gateway, `src/tools/bug-report/` owns the bug-report tool and prompt, `src/tools/user/` owns the `tqx_user_info` tool, `src/server.ts` registers tools and prompts, and `src/index.ts` is the
 Bun entry. Reusable helpers live in `src/utils/`, with configuration parsing
 helpers in `src/utils/config.ts`. Other runtimes can serve `createApp().fetch` through an HTTP
 adapter. Tests run the core under Node/Vitest and exercise authentication under Bun.

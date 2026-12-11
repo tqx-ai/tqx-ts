@@ -7,7 +7,6 @@ import { version } from '../package.json'
 import { readClientCapabilities } from './utils/client-capabilities'
 import { readClientDistribution } from './utils/client-distribution'
 import { serverIcons } from './utils/icons'
-import { registerPingTool } from './tools/ping'
 import { registerAccess } from './tools/trading/access'
 import { registerSnapshot } from './tools/trading/snapshot'
 import { registerActivity } from './tools/trading/activity'
@@ -16,6 +15,7 @@ import { registerOrder } from './tools/trading/order'
 import { registerControl } from './tools/trading/control'
 import { registerBugReportPrompt } from './tools/bug-report/prompt'
 import { registerBugReport } from './tools/bug-report/submit'
+import { registerUserInfoTool } from './tools/user/info'
 import type { TradingGateway } from './trading/gateway'
 import type { ResearchGateway } from './research/gateway'
 import { registerInspectStrategyPrompt } from './research/prompts/inspect-strategy'
@@ -42,7 +42,6 @@ export function createServer(
     researchResourceCursorKey?: KeyObject
     skills?: SkillsExtension | null
     now?: () => number
-    demoPing?: boolean
   } = {},
 ) {
   const hasLocalSkills = context?.requestInfo
@@ -51,8 +50,8 @@ export function createServer(
   const server = new McpServer(
     { name: '@tqx-ai/mcp-server', version, icons: serverIcons },
     {
-      // Initialize the SDK resource handlers before the paginated list override is installed.
-      capabilities: { resources: {} },
+      // Initialize tool and resource handlers even when no domain runtime is attached.
+      capabilities: { tools: {}, resources: {} },
       cacheHints: {
         'server/discover': { ttlMs: CACHE_TTL_MS, cacheScope: 'private' },
         'tools/list': { ttlMs: CACHE_TTL_MS, cacheScope: 'public' },
@@ -61,7 +60,6 @@ export function createServer(
     },
   )
 
-  if (options.demoPing !== false) registerPingTool(server)
   if (options.researchGateway) {
     if (!options.researchResourceCursorKey) throw new Error('Missing Research resource cursor key')
     const strategyContext = {
@@ -84,6 +82,7 @@ export function createServer(
       now: options.now,
     })
     registerFactorReportResource(server, context?.authInfo, options.webBaseUrl)
+    registerUserInfoTool(server, { auth: context?.authInfo, gateway: options.researchGateway })
     registerStrategyResources(server, strategyContext)
     registerFactorResources(server, strategyContext)
     registerResearchResourceList(

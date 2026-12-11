@@ -65,7 +65,6 @@ function setup(
     tradingConfig: null,
     researchConfig,
     research: { fetch, exchange },
-    demoPing: false,
   })
   disposals.push(app.dispose)
   async function rpc(
@@ -151,6 +150,7 @@ describe('Qube MCP Apps integration', () => {
       'tqx_research_call',
       'tqx_open_backtest_view',
       'tqx_open_factor_analysis_view',
+      'tqx_user_info',
     ])
     expect(
       apps.find((tool: { name: string }) => tool.name === 'tqx_research_call')['_meta'].ui,
