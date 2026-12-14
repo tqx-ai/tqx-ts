@@ -82,6 +82,19 @@ function events(event: string) {
 }
 
 describe('MCP logging', () => {
+  it('logs the OAuth transport and its distribution before authentication', async () => {
+    const app = createApp({ config: testConfig, fetch: oauth.fetch })
+    disposals.push(app.dispose)
+    const response = await app.request('http://127.0.0.1/mcp/oauth?tqx_distribution=agent-plugin', {
+      headers: { Host: '127.0.0.1' },
+    })
+    expect(response.status).toBe(401)
+    expect(events('mcp.http_received')[0]).toMatchObject({
+      path: '/mcp/oauth',
+      _logMeta: { distribution: 'agent-plugin', distributionSource: 'query', hasLocalSkills: true },
+    })
+  })
+
   it('isolates query, header and URL-only skill contexts across concurrent requests', async () => {
     const responses = await Promise.all([
       call(
