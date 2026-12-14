@@ -147,6 +147,7 @@ export function createFactorResearchQuery(
       factorData,
       groupReturnSummary,
       returnChart: rawReturnChartRows,
+      fallbackGrouping: metadata,
       fallbackMetrics: metadata?.metrics,
     })
     summary.factorUrl =

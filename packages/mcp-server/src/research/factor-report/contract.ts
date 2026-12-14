@@ -55,7 +55,7 @@ const section = v.object({
   message: v.optional(text(300)),
 })
 
-export const factorSummarySchema = v.object({
+const factorSummary = v.object({
   ...identity,
   factorId: id,
   factorUrl,
@@ -76,6 +76,20 @@ export const factorSummarySchema = v.object({
   warnings: v.pipe(v.array(text(300)), v.maxLength(20)),
   sections: v.object({ chart: section }),
 })
+
+export const factorSummarySchema = v.pipe(
+  factorSummary,
+  v.transform((summary) => {
+    // These legacy sources only occurred when borrowing another group's drawdown.
+    const { source } = summary.metrics.maxDrawdown
+    if (source !== 'highestGroup.maxDrawdown' && source !== 'highestGroup.max_drawdown')
+      return summary
+    return {
+      ...summary,
+      metrics: { ...summary.metrics, maxDrawdown: { value: null, source: null } },
+    }
+  }),
+)
 
 function createFactorChartSchema(maxPoints: number) {
   const seriesItem = v.object({
@@ -102,8 +116,9 @@ function createFactorChartSchema(maxPoints: number) {
 export const factorChartSchema = createFactorChartSchema(FACTOR_CHART_MAX_POINTS)
 export const factorChartPreviewSchema = createFactorChartSchema(FACTOR_CHART_PREVIEW_MAX_POINTS)
 
+// Keep transforms out of the tool output schema so toolSchema can export JSON Schema.
 export const factorViewSummarySchema = v.object({
-  ...factorSummarySchema.entries,
+  ...factorSummary.entries,
   chartPreview: v.optional(factorChartPreviewSchema),
 })
 
