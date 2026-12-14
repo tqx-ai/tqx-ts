@@ -95,6 +95,7 @@ export interface FactorRunMetadata {
   factorData?: unknown
   groupReturnSummary?: unknown
   returnChart?: unknown
+  fallbackGrouping?: Pick<FactorSummary, 'groupNumber' | 'factorDirection'>
   fallbackMetrics?: FactorSummary['metrics']
 }
 
@@ -119,7 +120,7 @@ export function projectFactorRun(
     }
   }
 
-  const groupNumberRaw = plainNumber(params.group_number)
+  const groupNumberRaw = plainNumber(params.group_number ?? metadata.fallbackGrouping?.groupNumber)
   const groupNumber =
     groupNumberRaw !== null &&
     Number.isInteger(groupNumberRaw) &&
@@ -135,12 +136,15 @@ export function projectFactorRun(
     rebalanceRaw <= 365
       ? rebalanceRaw
       : null
-  const directionRaw = plainNumber(params.factor_direction)
+  const directionRaw = plainNumber(
+    params.factor_direction ?? metadata.fallbackGrouping?.factorDirection,
+  )
   const factorDirection = directionRaw === 1 || directionRaw === -1 ? directionRaw : null
 
   const byKey = record(record(metadata.groupReturnSummary).by_key)
-  const highestGroup = record(byKey[`group_${groupNumber ?? 5}`])
-  const selectedGroup = factorDirection === -1 ? record(byKey.group_1) : highestGroup
+  const selectedGroup = record(
+    byKey[factorDirection === -1 ? 'group_1' : `group_${groupNumber ?? 5}`],
+  )
 
   const market = metadata.market === 'hk' || metadata.market === 'us' ? metadata.market : null
   const progress = plainNumber(record(run.progress).percent)
@@ -177,8 +181,6 @@ export function projectFactorRun(
       ['maxDrawdown', combined.maxDrawdown],
       ['group.maxDrawdown', selectedGroup.maxDrawdown],
       ['group.max_drawdown', selectedGroup.max_drawdown],
-      ['highestGroup.maxDrawdown', highestGroup.maxDrawdown],
-      ['highestGroup.max_drawdown', highestGroup.max_drawdown],
     ],
     prev?.maxDrawdown,
   )

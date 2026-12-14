@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   FACTOR_CHART_MAX_POINTS,
   FACTOR_CHART_PREVIEW_MAX_POINTS,
+  FACTOR_REPORT_META,
   FACTOR_SUMMARY_BUDGET,
   FACTOR_UI_BUDGET,
 } from '../src/research/factor-report/contract'
+import type { FactorSummary } from '../src/research/factor-report/contract'
 import {
   buildFactorReport,
   projectFactorChart,
@@ -13,12 +15,41 @@ import {
   summarizeFactorReport,
 } from '../src/research/factor-report/project'
 import { createFactorResearchQuery } from '../src/ui/qube/factor/adapters/research'
+import { readFactorToolResult } from '../src/ui/qube/factor/adapters/host'
+import { readFactorReplay } from '../src/ui/qube/factor/adapters/replay'
 import { fixtureResearch } from '../src/ui/qube/factor/adapters/fixture'
 import { fixture } from '../src/ui/qube/factor/dev/fixtures'
 import { buildFactorUrl } from '../src/utils/factor-url'
 
 const FACTOR_ID = '0123456789abcdef01234567'
 const ANALYSIS_ID = '89abcdef0123456789abcdef'
+
+function recoverOverview(
+  saved: FactorSummary,
+  parameters: Record<string, number>,
+  byKey: Record<string, unknown> = {},
+  chart?: unknown,
+) {
+  const run = {
+    kind: 'factor_analysis',
+    id: ANALYSIS_ID,
+    resourceId: FACTOR_ID,
+    status: 'succeeded',
+    terminal: true,
+    parameters,
+  }
+  const query = createFactorResearchQuery(
+    async (action, { field }) => {
+      if (action === 'factor.analysis.get') return { structuredContent: run }
+      const rows = []
+      if (field === 'group_return_summary') rows.push({ key: 'by_key', value: byKey })
+      if (field === 'return_chart' && chart) rows.push({ key: 'return_chart', value: chart })
+      return { structuredContent: { analysisId: ANALYSIS_ID, field, rows } }
+    },
+    () => saved,
+  )
+  return query({ type: 'qube', analysisId: ANALYSIS_ID, operation: 'overview' })
+}
 
 describe('factor report projection and URLs', () => {
   it('builds direct factor analysis URLs and factor-only fallbacks', () => {
@@ -77,6 +108,97 @@ describe('factor report projection and URLs', () => {
       rankIc: { value: -0.0215, source: 'rank_ic_mean' },
       icIr: { value: -0.25, source: 'IC_IR' },
       monotonicity: { value: 0.88, source: 'monotonicity' },
+    })
+  })
+
+  it.each(['maxDrawdown', 'max_drawdown'])(
+    'keeps %s in the target group on first load and recovery',
+    async (key) => {
+      const run = {
+        kind: 'factor_analysis',
+        id: ANALYSIS_ID,
+        resourceId: FACTOR_ID,
+        status: 'succeeded',
+        terminal: true,
+        parameters: { group_number: 5, factor_direction: -1 },
+      }
+      const byKey = {
+        group_1: { annualizedReturn: '18.4%', sharpeRatio: 1.42 },
+        group_5: { annualizedReturn: '-5.0%', [key]: '30.0%', sharpeRatio: -0.3 },
+      }
+      const metadata = { groupReturnSummary: { by_key: byKey } }
+      const fetchedAt = '2026-12-11T04:00:00Z'
+      const summary = projectFactorRun(run, fetchedAt, metadata)
+      const expected = {
+        annualReturn: { value: 0.184, source: 'group.annualizedReturn' },
+        sharpe: { value: 1.42, source: 'group.sharpeRatio' },
+        maxDrawdown: { value: null, source: null },
+      }
+      expect(summary.metrics).toMatchObject(expected)
+
+      const reopened = await recoverOverview(summary, run.parameters, byKey)
+      expect(reopened.summary.metrics).toMatchObject(expected)
+      const recover = () => recoverOverview(summary, { group_number: 5 }, byKey)
+      expect((await recover()).summary).toMatchObject({ factorDirection: -1, metrics: expected })
+      summary.metrics.maxDrawdown = { value: 0.3, source: `highestGroup.${key}` }
+      expect((await recover()).summary.metrics).toMatchObject(expected)
+      summary.metrics.maxDrawdown = { value: 0.095, source: `group.${key}` }
+      expect((await recover()).summary.metrics.maxDrawdown).toEqual(summary.metrics.maxDrawdown)
+
+      const positive = await recoverOverview(summary, { factor_direction: 1 }, byKey)
+      expect(positive.summary.metrics.maxDrawdown).toEqual({
+        value: 0.3,
+        source: `group.${key}`,
+      })
+    },
+  )
+
+  it.each(['maxDrawdown', 'max_drawdown'])(
+    'discards legacy highestGroup.%s on replay and recovery even without a direction',
+    async (key) => {
+      const saved = fixture('hk-reversal')
+      saved.summary.factorDirection = null
+      const legacy = { value: 0.3, source: `highestGroup.${key}` }
+      saved.summary.metrics.maxDrawdown = { ...legacy }
+      const replay = readFactorReplay({ structuredContent: summarizeFactorReport(saved) })
+      const full = readFactorToolResult({ _meta: { [FACTOR_REPORT_META]: saved } })
+      const missing = { value: null, source: null }
+      expect(replay.summary?.metrics.maxDrawdown).toEqual(missing)
+      expect(replay.preview?.summary.metrics.maxDrawdown).toEqual(missing)
+      expect(full.summary.metrics.maxDrawdown).toEqual(missing)
+
+      const recovered = await recoverOverview(saved.summary, {})
+      expect(recovered.summary.factorDirection).toBeNull()
+      expect(recovered.summary.metrics.maxDrawdown).toEqual(missing)
+      expect(saved.summary.metrics.maxDrawdown).toEqual(legacy)
+    },
+  )
+
+  it('uses the saved group count for metrics and chart returns unless the run supplies it', async () => {
+    const saved = fixture('us-momentum').summary
+    saved.groupNumber = 10
+    const byKey = { group_5: { maxDrawdown: '30%' }, group_10: { maxDrawdown: '12%' } }
+    const chart = {
+      y: [
+        { name: 'group_5', data: [0.05] },
+        { name: 'group_10', data: [0.1] },
+      ],
+    }
+    const restored = await recoverOverview(saved, {}, byKey, chart)
+    expect(restored.summary).toMatchObject({
+      groupNumber: 10,
+      metrics: {
+        maxDrawdown: { value: 0.12 },
+        totalReturn: { value: 0.1, source: 'return_chart.group_10' },
+      },
+    })
+    const updated = await recoverOverview(saved, { group_number: 5 }, byKey, chart)
+    expect(updated.summary).toMatchObject({
+      groupNumber: 5,
+      metrics: {
+        maxDrawdown: { value: 0.3 },
+        totalReturn: { value: 0.05, source: 'return_chart.group_5' },
+      },
     })
   })
 
