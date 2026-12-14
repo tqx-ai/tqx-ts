@@ -6,7 +6,7 @@ CommonJS entry points with TypeScript declarations.
 ## Installation
 
 ```bash
-npm install @tqx-ai/sdk@0.11.0
+npm install @tqx-ai/sdk@0.11.1
 ```
 
 ## Usage

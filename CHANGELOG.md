@@ -4,6 +4,15 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.11.1 - 2026-12-14
+
+### Fixed
+
+- Improve Qube Factor Analysis report handling by falling back to saved grouping metadata
+  (`groupNumber` and `factorDirection`) when run parameters omit them, and by clearing legacy
+  `highestGroup.maxDrawdown` / `highestGroup.max_drawdown` drawdown sources so drawdown metrics are
+  not borrowed from another group.
+
 ## 0.11.0 - 2026-12-11
 
 ### Added
