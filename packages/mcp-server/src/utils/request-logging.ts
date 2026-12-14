@@ -11,6 +11,7 @@ const protocolLog = getLogger('protocol')
 
 const publicLoggedPaths = new Set([
   '/mcp',
+  '/mcp/oauth',
   '/mcp/setup.md',
   '/mcp/setup/codex.md',
   '/mcp/setup/claude-code.md',
@@ -29,7 +30,9 @@ export function logPath(path: string): string {
 function createRequestLogContext(c: Context): LogContext {
   return {
     requestId: crypto.randomUUID(),
-    ...(c.req.path === '/mcp' ? readClientDistribution(c.req.raw) : {}),
+    ...(c.req.path === '/mcp' || c.req.path === '/mcp/oauth'
+      ? readClientDistribution(c.req.raw)
+      : {}),
   }
 }
 

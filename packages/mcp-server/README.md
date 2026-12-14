@@ -197,7 +197,7 @@ docker compose -f docker/compose.yaml down
 
 ## Connection source and local skills
 
-Every `/mcp` request resolves its connection source independently. Read
+Every request to `/mcp` or `/mcp/oauth` resolves its connection source independently. Read
 `tqx_distribution` from the URL first, then `X-TQX-Distribution` when the query
 value is missing or blank. `agent-plugin` sets `hasLocalSkills: true`; `mcp-url`,
 unrecognized values, or no marker set `hasLocalSkills: false`. A nonempty query
@@ -269,7 +269,7 @@ authentication or anonymous discovery admission. Modern requests can provide cli
 clients provide it on `initialize`, and it is not persisted across this stateless
 server's requests. Context fields (including verified OAuth `clientId`) appear
 in the JSON record's `_logMeta`; client-reported labels are diagnostic data.
-For `/mcp`, that context also includes `distribution`, `distributionSource`,
+For `/mcp` and `/mcp/oauth`, that context also includes `distribution`, `distributionSource`,
 `hasLocalSkills`, and, when available, `skillBundleVersion`.
 
 `mcp.request_completed` observes terminal SDK messages before transport delivery,
@@ -753,11 +753,29 @@ public discovery responses; they do not establish that those services are deploy
 
 ### Discovery and tool authorization
 
-Anonymous clients can initialize, send `notifications/initialized`, call
+Clients that check for OAuth only during setup can use `/mcp/oauth`. Anonymous
+handshakes receive HTTP `401`. The challenge points to the transport's own
+`/.well-known/oauth-protected-resource/mcp/oauth` document. Its `resource` is
+the full public OAuth transport URL for exact matching under RFC 9728 §3.3.
+The authorization server normalizes that URL to `TQX_MCP_RESOURCE_URL` before
+issuing tokens. Both transports verify the same canonical `aud` and tool scopes.
+
+| Canonical resource path | Public OAuth transport | Protected resource metadata path                         |
+| ----------------------- | ---------------------- | -------------------------------------------------------- |
+| `/`                     | `/mcp/oauth`           | `/.well-known/oauth-protected-resource/mcp/oauth`        |
+| `/mcp`                  | `/mcp/oauth`           | `/.well-known/oauth-protected-resource/mcp/oauth`        |
+| `/server/mcp`           | `/server/mcp/oauth`    | `/.well-known/oauth-protected-resource/server/mcp/oauth` |
+
+Release authorization server alias support before or alongside the MCP change.
+Route the public OAuth transport to `/mcp/oauth` and preserve the full metadata
+path at the gateway. Verify the initial challenge, browser sign-in, and a read-only
+tool call in the target client after rollout.
+
+On `/mcp`, anonymous clients can initialize, send `notifications/initialized`, call
 `server/discover` and `tools/list`, and send protocol `ping`. Tool execution and
 other MCP methods require a TQX MCP Bearer token.
 
-Authentication is deferred until a protected operation: an anonymous `tools/call`
+On the default endpoint, authentication is deferred until a protected operation. An anonymous `tools/call`
 receives HTTP `401` with `WWW-Authenticate` pointing to the canonical protected
 resource metadata. Supplied credentials are always verified, including on discovery
 requests. The anonymous allowlist uses the SDK's bounded, parsed JSON-RPC body,

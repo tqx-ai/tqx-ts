@@ -55,9 +55,13 @@ function call(
 function discovery(
   app: ReturnType<typeof createApp>,
   method: string,
-  { modern = false, authorization }: { modern?: boolean; authorization?: string } = {},
+  {
+    modern = false,
+    authorization,
+    path = '/mcp',
+  }: { modern?: boolean; authorization?: string; path?: string } = {},
 ) {
-  return app.request('http://127.0.0.1/mcp', {
+  return app.request(`http://127.0.0.1${path}`, {
     method: 'POST',
     headers: {
       Host: '127.0.0.1',
@@ -90,6 +94,68 @@ function discovery(
 }
 
 describe('authenticated MCP requests', () => {
+  it('challenges discovery on /mcp/oauth and accepts canonical MCP tokens', async () => {
+    const app = createApp({ config: testConfig, fetch: oauth.fetch, skills: null })
+    disposals.push(app.dispose)
+    const path = '/mcp/oauth'
+    const metadata = 'https://mcp.example.test/.well-known/oauth-protected-resource/mcp/oauth'
+    await Promise.all(
+      ['initialize', 'notifications/initialized', 'ping', 'server/discover', 'tools/list'].map(
+        async (method) => {
+          const modern = method === 'server/discover' || method === 'tools/list'
+          const challenge = await discovery(app, method, { path, modern })
+          expect(challenge.status).toBe(401)
+          expect(challenge.headers.get('WWW-Authenticate')).toContain(
+            `resource_metadata="${metadata}"`,
+          )
+          expect(challenge.headers.get('Cache-Control')).toBe('no-store')
+          const retry = await discovery(app, method, {
+            path,
+            modern,
+            authorization: `Bearer ${token}`,
+          })
+          if (method === 'notifications/initialized') {
+            expect(retry.status).toBe(202)
+          } else {
+            expect(retry.status).toBe(200)
+            expect(await retry.text()).toContain('"result"')
+          }
+        },
+      ),
+    )
+  })
+
+  it.each([
+    ['', '/mcp/oauth'],
+    ['/mcp', '/mcp/oauth'],
+    ['/server/mcp', '/server/mcp/oauth'],
+  ])('matches metadata to each public transport for resource path "%s"', async (base, alias) => {
+    const origin = 'https://mcp.example.test'
+    const config = { ...testConfig, resourceUrl: origin + base }
+    const app = createApp({ config, fetch: oauth.fetch, skills: null })
+    disposals.push(app.dispose)
+    await Promise.all(
+      [
+        ['/mcp', base],
+        ['/mcp/oauth', alias],
+      ].map(async ([path, external]) => {
+        const url = `${origin}/.well-known/oauth-protected-resource${external}`
+        const challenge = await discovery(app, 'initialize', {
+          path,
+          authorization: 'Basic invalid',
+        })
+        expect(challenge.status).toBe(401)
+        expect(challenge.headers.get('WWW-Authenticate')).toContain(`resource_metadata="${url}"`)
+        const response = await app.request(url, { headers: { Host: 'mcp.example.test' } })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          resource: origin + external,
+          authorization_servers: [config.issuer],
+        })
+      }),
+    )
+  })
+
   it('allows an anonymous legacy handshake and tool listing, then challenges execution', async () => {
     const verifier = { verifyAccessToken: vi.fn() }
     const app = createApp({ config: testConfig, verifier })

@@ -157,11 +157,18 @@ export function createApp(options: AppOptions = {}) {
       }),
   })
   const metadata = createResourceMetadata(config)
-  const authenticate = requireBearerAuth({
-    verifier: options.verifier ?? createTokenVerifier(config, options),
-    expectedResource: new URL(config.resourceUrl),
-    resourceMetadataUrl: metadata.url.href,
+  const expectedResource = new URL(config.resourceUrl)
+  const oauthMetadata = createResourceMetadata({
+    ...config,
+    resourceUrl: config.resourceUrl + (expectedResource.pathname === '/' ? '/mcp/oauth' : '/oauth'),
   })
+  const verifier = options.verifier ?? createTokenVerifier(config, options)
+  const gate = (resourceMetadataUrl: string) => ({
+    resourceMetadataUrl,
+    authenticate: requireBearerAuth({ verifier, expectedResource, resourceMetadataUrl }),
+  })
+  const defaultGate = gate(metadata.url.href)
+  const oauthGate = gate(oauthMetadata.url.href)
 
   mcpApp.use('*', async (c, next) => {
     const origin = c.req.header('Origin')
@@ -238,13 +245,20 @@ export function createApp(options: AppOptions = {}) {
   if (metadata.url.pathname !== '/.well-known/oauth-protected-resource') {
     mcpApp.get('/.well-known/oauth-protected-resource', (c) => c.json(metadata.document))
   }
-  mcpApp.all('/mcp', async (c: Context) => {
+  // Each transport advertises its own resource URL. Both verify the canonical audience.
+  mcpApp.get(oauthMetadata.url.pathname, (c) => c.json(oauthMetadata.document))
+  const handleMcp = async (c: Context) => {
     c.header('Cache-Control', 'no-store')
+    const { authenticate, resourceMetadataUrl } = c.req.path === '/mcp' ? defaultGate : oauthGate
     const authorization = c.req.header('Authorization')
     const parsedBody = c.get('parsedBody')
-    // Discovery is public; credentials supplied by a client must still be verified.
+    // Only the default endpoint allows anonymous discovery.
     // Inspect the bounded SDK-parsed body, never the client-controlled Mcp-Method hint.
-    if (authorization === undefined && allowsAnonymousDiscovery(c.req.method, parsedBody)) {
+    if (
+      c.req.path === '/mcp' &&
+      authorization === undefined &&
+      allowsAnonymousDiscovery(c.req.method, parsedBody)
+    ) {
       recordMcpRequest(parsedBody, c.req.header('MCP-Protocol-Version'))
       return handler.fetch(c.req.raw, { parsedBody })
     }
@@ -257,7 +271,7 @@ export function createApp(options: AppOptions = {}) {
       })
       return bearerAuthChallengeResponse(
         new OAuthError(OAuthErrorCode.InvalidToken, 'Invalid Authorization header'),
-        { resourceMetadataUrl: metadata.url.href },
+        { resourceMetadataUrl },
       )
     }
     const authInfo = await authenticate(c.req.raw)
@@ -279,7 +293,9 @@ export function createApp(options: AppOptions = {}) {
       recordMcpRequest(parsedBody, c.req.header('MCP-Protocol-Version'))
     }
     return handler.fetch(c.req.raw, { parsedBody, authInfo })
-  })
+  }
+  mcpApp.all('/mcp', handleMcp)
+  mcpApp.all('/mcp/oauth', handleMcp)
 
   app.route('/', mcpApp)
 
