@@ -19,6 +19,7 @@
     "lint": "oxlint --deny-warnings .",
     "pack:check": "bun run plugin:dsh:check && bun pm pack --cwd packages/sdk --dry-run && bun pm pack --cwd packages/cli --dry-run && bun pm pack --cwd dist/dsh-plugin --dry-run && bun run test:package",
     "plugin:dsh:build": "bun scripts/build-dsh-plugin.ts",
+    "plugin:openai:build": "bun scripts/build-openai-plugin.ts",
     "plugin:dsh:check": "bun scripts/check-dsh-plugin.ts",
     "plugin:hosted:check": "bun --no-env-file scripts/check-hosted-plugins.ts",
     "publish:cli": "bun run build && bun publish --cwd packages/cli --access public --tag latest",

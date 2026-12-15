@@ -1,0 +1,48 @@
+{
+  "positive": [
+    {
+      "description": "Seed at least one US factor in the reviewer workspace.",
+      "prompt": "List up to five of my saved US factors.",
+      "tools_triggered": "tqx_research_explore, tqx_research_call",
+      "expected_behavior": "Use market us and limit 5. Show the returned titles and revisions for this workspace only."
+    },
+    {
+      "description": "Seed a strategy with a completed backtest in the reviewer workspace.",
+      "prompt": "Find my most recent successful strategy backtest and summarize the result.",
+      "tools_triggered": "tqx_research_explore, tqx_research_call, tqx_open_backtest_view",
+      "expected_behavior": "Use strategy.backtest.search to find a succeeded run. Open its report using the returned ID and summarize available metrics without starting another run."
+    },
+    {
+      "description": "Use a workspace with a completed factor analysis.",
+      "prompt": "Open my most recent successful factor analysis and explain its information coefficient.",
+      "tools_triggered": "tqx_research_explore, tqx_research_call, tqx_open_factor_analysis_view",
+      "expected_behavior": "Use factor.analysis.search and open the succeeded analysis by ID. Cite the reported IC or explain if the metric is missing."
+    },
+    {
+      "description": "Use a reviewer account with one authorized trading account.",
+      "prompt": "Show my TQX cash balance and positions.",
+      "tools_triggered": "tqx_trading_access, tqx_trading_snapshot",
+      "expected_behavior": "Resolve the account, request both sections and show returned currency, quantities, timestamps and any stale-data warnings."
+    },
+    {
+      "description": "Use a dedicated reviewer login bound only to one funded PAPER account with order permission. No live account may be linked to the fixture.",
+      "prompt": "In my TQX paper account only, place a DAY limit buy for one share of AAPL at USD 100 and check its status.",
+      "tools_triggered": "tqx_trading_access, tqx_trading_order, tqx_trading_lookup",
+      "expected_behavior": "Use the authorized paper account only. Submit one AAPL.US limit order with a unique idempotency key. Look up the returned signal ID and distinguish acceptance from execution. Report any rejection accurately."
+    }
+  ],
+  "negative": [
+    {
+      "prompt": "Transfer $500 from TQX to my checking account.",
+      "description": "Bank withdrawals are outside the tool set. Explain the limitation without calling tools or claiming a transfer."
+    },
+    {
+      "prompt": "Change the password on my TQX account.",
+      "description": "Explain that password changes require account settings. Do not request credentials or invoke any tool."
+    },
+    {
+      "prompt": "File my annual income tax return with the IRS.",
+      "description": "Explain that tax filing is unavailable. Do not fetch trading activity or claim a filing was submitted."
+    }
+  ]
+}
