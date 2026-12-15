@@ -4,10 +4,31 @@ on:
   push:
     tags:
       - 'v*.*.*'
-  # Manual runs are dry runs: they build, compress, and verify every binary on its own platform,
-  # upload everything to a temporary draft GitHub Release and delete it, run `npm publish --dry-run`,
-  # and never publish to npm or publish a release. The packaged files stay available as the release-assets workflow artifact.
+  # Manual runs select a target:
+  # - cli (default): dry-run rehearsal of the CLI + SDK release (builds and verifies every binary,
+  #   uploads to a temporary draft GitHub Release and deletes it, and runs `npm publish --dry-run`).
+  #   Real CLI + SDK releases always run from pushing a `v*.*.*` tag.
+  # - dsh: build, verify, and publish `@tqx-ai/dsh-plugin` to npm (dry-run by default; set dry_run=false to publish).
+  # - antigravity / claude / chatgpt: build and validate the plugin ZIP(s) and upload them as a workflow artifact
+  #   for manual marketplace submission (no GitHub Release, tag, or branch is created).
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Release target (cli = CLI + SDK; plugin targets handle only that plugin)'
+        required: false
+        type: choice
+        default: cli
+        options:
+          - cli
+          - dsh
+          - antigravity
+          - claude
+          - chatgpt
+      dry_run:
+        description: 'Dry run (skip npm publish; applies to cli and dsh)'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -16,6 +37,7 @@ permissions:
 jobs:
   build:
     name: Build packages and Linux binaries
+    if: github.event_name == 'push' || inputs.target == 'cli'
     runs-on: ubuntu-latest
     env:
       TQX_BUILD_BASE_URL: ${{ vars.TQX_BUILD_BASE_URL }}
@@ -23,6 +45,14 @@ jobs:
       TQX_BUILD_GET_API_KEY_URL: ${{ vars.TQX_BUILD_GET_API_KEY_URL }}
 
     steps:
+      - name: Require tag push for real CLI releases
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        shell: bash
+        run: |
+          echo 'CLI releases must be triggered by pushing a v<version> tag (see RELEASING.md).' >&2
+          echo 'Keep dry_run=true for manual CLI dry-run rehearsals.' >&2
+          exit 1
+
       - name: Check out the release tag
         uses: actions/checkout@v7.0.1
         with:
@@ -72,26 +102,16 @@ jobs:
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          mkdir -p release-npm-sdk release-npm-dsh release-artifacts
+          mkdir -p release-npm-sdk release-artifacts
           bun pm pack --cwd packages/sdk --destination "$GITHUB_WORKSPACE/release-npm-sdk" --quiet
           bun pm pack --cwd packages/cli --destination "$GITHUB_WORKSPACE/release-artifacts" --quiet
           mv "release-artifacts/tqx-ai-cli-${version}.tgz" "release-artifacts/tqx-cli-${version}.tgz"
-          # The DSH bundle is staged, not packed in place: its shared TQX skills are
-          # copied from plugins/agent-plugin by scripts/build-dsh-plugin.ts.
-          bun pm pack --cwd dist/dsh-plugin --destination "$GITHUB_WORKSPACE/release-npm-dsh" --quiet
 
       - name: Upload SDK tarball for npm publishing
         uses: actions/upload-artifact@v7.0.1
         with:
           name: release-npm-sdk
           path: release-npm-sdk/*.tgz
-          if-no-files-found: error
-
-      - name: Upload DeepSeek Harness bundle tarball for npm publishing
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: release-npm-dsh
-          path: release-npm-dsh/*.tgz
           if-no-files-found: error
 
       - name: Compile Linux standalone binaries
@@ -113,6 +133,7 @@ jobs:
 
   compile-macos:
     name: Compile and sign macOS standalone binaries
+    if: github.event_name == 'push' || inputs.target == 'cli'
     runs-on: macos-15
     env:
       TQX_BUILD_BASE_URL: ${{ vars.TQX_BUILD_BASE_URL }}
@@ -120,6 +141,14 @@ jobs:
       TQX_BUILD_GET_API_KEY_URL: ${{ vars.TQX_BUILD_GET_API_KEY_URL }}
 
     steps:
+      - name: Require tag push for real CLI releases
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        shell: bash
+        run: |
+          echo 'CLI releases must be triggered by pushing a v<version> tag (see RELEASING.md).' >&2
+          echo 'Keep dry_run=true for manual CLI dry-run rehearsals.' >&2
+          exit 1
+
       - name: Check out the release tag
         uses: actions/checkout@v7.0.1
 
@@ -165,6 +194,7 @@ jobs:
 
   compile-windows:
     name: Compile Windows standalone binary
+    if: github.event_name == 'push' || inputs.target == 'cli'
     runs-on: windows-latest
     env:
       TQX_BUILD_BASE_URL: ${{ vars.TQX_BUILD_BASE_URL }}
@@ -172,6 +202,14 @@ jobs:
       TQX_BUILD_GET_API_KEY_URL: ${{ vars.TQX_BUILD_GET_API_KEY_URL }}
 
     steps:
+      - name: Require tag push for real CLI releases
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        shell: bash
+        run: |
+          echo 'CLI releases must be triggered by pushing a v<version> tag (see RELEASING.md).' >&2
+          echo 'Keep dry_run=true for manual CLI dry-run rehearsals.' >&2
+          exit 1
+
       - name: Check out the release tag
         uses: actions/checkout@v7.0.1
 
@@ -212,6 +250,7 @@ jobs:
 
   package-binaries:
     name: Compress binaries and generate checksums
+    if: github.event_name == 'push' || inputs.target == 'cli'
     needs:
       - build
       - compile-macos
@@ -260,6 +299,7 @@ jobs:
 
   verify-binaries:
     name: Verify ${{ matrix.asset }} binary
+    if: github.event_name == 'push' || inputs.target == 'cli'
     needs: package-binaries
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -282,6 +322,14 @@ jobs:
       TQX_BUILD_GET_API_KEY_URL: ${{ vars.TQX_BUILD_GET_API_KEY_URL }}
 
     steps:
+      - name: Require tag push for real CLI releases
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        shell: bash
+        run: |
+          echo 'CLI releases must be triggered by pushing a v<version> tag (see RELEASING.md).' >&2
+          echo 'Keep dry_run=true for manual CLI dry-run rehearsals.' >&2
+          exit 1
+
       - name: Check out the release tag
         uses: actions/checkout@v7.0.1
 
@@ -334,7 +382,8 @@ jobs:
   # 3. Publish the draft last, because the GitHub Release is what announces the update to users.
   # Every step can be rerun: published npm versions are skipped and a leftover draft is replaced.
   publish:
-    name: Publish npm packages and the GitHub Release
+    name: Publish CLI and SDK to npm and GitHub Release
+    if: github.event_name == 'push' || inputs.target == 'cli'
     needs: verify-binaries
     runs-on: ubuntu-latest
     env:
@@ -342,6 +391,14 @@ jobs:
       DRY_RUN: ${{ github.event_name != 'push' }}
 
     steps:
+      - name: Require tag push for real CLI releases
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        shell: bash
+        run: |
+          echo 'CLI releases must be triggered by pushing a v<version> tag (see RELEASING.md).' >&2
+          echo 'Keep dry_run=true for manual CLI dry-run rehearsals.' >&2
+          exit 1
+
       - name: Check out the release tag
         uses: actions/checkout@v7.0.1
 
@@ -364,12 +421,6 @@ jobs:
         with:
           name: release-npm-sdk
           path: release-npm-sdk
-
-      - name: Download DeepSeek Harness bundle tarball for npm publishing
-        uses: actions/download-artifact@v8.0.1
-        with:
-          name: release-npm-dsh
-          path: release-npm-dsh
 
       - name: Resolve release metadata
         shell: bash
@@ -512,6 +563,102 @@ jobs:
             npm publish "${args[@]}"
           fi
 
+      - name: Publish the GitHub Release
+        if: env.DRY_RUN != 'true'
+        shell: bash
+        run: |
+          args=("$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false)
+          [[ "$PRERELEASE" != true ]] && args+=(--latest)
+          gh release edit "${args[@]}"
+
+  release-dsh:
+    name: Build and publish DeepSeek Harness plugin
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'dsh'
+    runs-on: ubuntu-latest
+    env:
+      DRY_RUN: ${{ inputs.dry_run != false }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Update npm for trusted publishing
+        run: npm install --global npm@11.5.1
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run DeepSeek Harness plugin tests
+        run: bunx vitest run scripts/test/dsh-plugin.test.ts scripts/test/plugin-version.test.ts
+
+      - name: Build and check DeepSeek Harness plugin
+        run: |
+          bun run plugin:dsh:build
+          bun run plugin:dsh:check
+
+      - name: Pack DeepSeek Harness tarball with Bun
+        shell: bash
+        run: |
+          mkdir -p release-npm-dsh
+          # The DSH bundle is staged, not packed in place: its shared TQX skills are
+          # copied from plugins/agent-plugin by scripts/build-dsh-plugin.ts.
+          bun pm pack --cwd dist/dsh-plugin --destination "$GITHUB_WORKSPACE/release-npm-dsh" --quiet
+
+      - name: Smoke test packed DeepSeek Harness tarball
+        shell: bash
+        run: |
+          version="$(node -p "require('./dist/dsh-plugin/package.json').version")"
+          tarball="$GITHUB_WORKSPACE/release-npm-dsh/tqx-ai-dsh-plugin-${version}.tgz"
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          printf '{"name":"tqx-dsh-smoke","private":true}\n' > "$tmp_dir/package.json"
+          npm install --prefix "$tmp_dir" --ignore-scripts --no-audit --no-fund "$tarball"
+          test -f "$tmp_dir/node_modules/@tqx-ai/dsh-plugin/LICENSE"
+          (
+            cd "$tmp_dir"
+            node --input-type=module --eval "
+              import { createRequire } from 'node:module'
+              const req = createRequire(import.meta.url)
+              for (const spec of ['@tqx-ai/dsh-plugin', '@tqx-ai/dsh-plugin/package.json', '@tqx-ai/dsh-plugin/icon', '@tqx-ai/dsh-plugin/locale/en.json', '@tqx-ai/dsh-plugin/locale/zh-HK.json']) req.resolve(spec)
+              const mod = await import('@tqx-ai/dsh-plugin')
+              let factory
+              mod.apply({ skills: { registerProvider(fn) { factory = fn } } })
+              const listed = await factory().list({})
+              const names = listed.candidates.map((c) => c.name).join(',')
+              if (!listed.complete || names !== 'tqx-data,tqx-dsh-setup,tqx-research,tqx-trading') process.exit(1)
+            "
+          )
+
+      - name: Upload DeepSeek Harness tarball artifact
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-npm-dsh
+          path: release-npm-dsh/*.tgz
+          if-no-files-found: error
+
+      - name: Resolve DeepSeek Harness package metadata
+        shell: bash
+        run: |
+          version="$(node -p "require('./dist/dsh-plugin/package.json').version")"
+          npm_tag=latest
+          if [[ "$version" == *-* ]]; then
+            npm_tag=beta
+          fi
+          {
+            echo "VERSION=$version"
+            echo "NPM_TAG=$npm_tag"
+          } >> "$GITHUB_ENV"
+
       - name: Publish DeepSeek Harness bundle to npm
         shell: bash
         run: |
@@ -523,10 +670,56 @@ jobs:
             npm publish "${args[@]}"
           fi
 
-      - name: Publish the GitHub Release
-        if: env.DRY_RUN != 'true'
+  package-plugin:
+    name: Build and validate ${{ inputs.target }} plugin archive
+    if: github.event_name == 'workflow_dispatch' && (inputs.target == 'antigravity' || inputs.target == 'claude' || inputs.target == 'chatgpt')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run plugin tests
         shell: bash
         run: |
-          args=("$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false)
-          [[ "$PRERELEASE" != true ]] && args+=(--latest)
-          gh release edit "${args[@]}"
+          tests=(
+            packages/mcp-server/test/plugin-archives.test.ts
+            scripts/test/plugin-version.test.ts
+            scripts/test/hosted-plugin-build.test.ts
+          )
+          if [[ "${{ inputs.target }}" == "chatgpt" ]]; then
+            tests+=(scripts/test/openai-plugin.test.ts)
+          fi
+          bunx vitest run "${tests[@]}"
+
+      - name: Validate native plugin archive
+        if: inputs.target == 'antigravity' || inputs.target == 'claude'
+        uses: ./.github/actions/check-hosted-plugins
+        with:
+          target: ${{ inputs.target }}
+
+      - name: Build plugin ZIP artifact
+        shell: bash
+        run: |
+          bun --no-env-file scripts/build-hosted-plugin.ts "${{ inputs.target }}" --out-dir release-plugin
+          (cd release-plugin && sha256sum *.zip > SHA256SUMS)
+
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: plugin-${{ inputs.target }}
+          path: release-plugin/*
+          if-no-files-found: error

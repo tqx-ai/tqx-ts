@@ -1,0 +1,15 @@
+{
+  "name": "tqx-plugins",
+  "owner": {
+    "name": "TQX Team",
+    "email": "joshua@tqx.ai",
+    "url": "https://www.tqx.ai"
+  },
+  "plugins": [
+    {
+      "name": "tqx-agent-plugin",
+      "source": "plugins/agent-plugin",
+      "description": "Let TQX help you invest and trade"
+    }
+  ]
+}

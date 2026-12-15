@@ -52,6 +52,7 @@ describe('DeepSeek Harness bundle', () => {
 
   it('ships the repository LICENSE and display resources the manifest exports', () => {
     expect(Buffer.from(files.LICENSE!)).toEqual(readFileSync(sources.licenseFile))
+    expect(text('skills/LICENSE.agent-plugin')).toMatch(/^MIT License/)
     for (const path of ['icon.svg', 'locale/en.json', 'locale/zh-HK.json']) {
       expect(files[path]).toBeDefined()
     }

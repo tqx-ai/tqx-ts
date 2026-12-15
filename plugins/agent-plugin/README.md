@@ -57,4 +57,4 @@ See [TQX support](https://docs.tqx.ai/more/contact-us), the
 [privacy policy](https://www.tqx.ai/auth/privacy-policy), and the
 [terms of service](https://www.tqx.ai/auth/user-agreement).
 
-Licensed under GPL-3.0-only.
+The TQX Agent Plugin is free to install and use under the [MIT License](./LICENSE).

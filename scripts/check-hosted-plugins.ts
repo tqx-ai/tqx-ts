@@ -16,14 +16,29 @@ const webBaseUrl = parseWebBaseUrl(
   process.env.NODE_ENV === 'production',
 )
 const archives = await buildPluginArchives({ resourceUrl, ...pluginConfig, webBaseUrl })
-const temporaryDirectory = mkdtempSync(join(tmpdir(), 'tqx-hosted-plugins-'))
+// Grok discovers the bundled MCP server in the Claude archive's .mcp.json.
+const VALIDATORS = [
+  { target: 'antigravity', archive: 'antigravity', command: 'agy', flags: ['--strict'] },
+  { target: 'claude', archive: 'claude', command: 'claude', flags: ['--strict'] },
+  { target: 'grok', archive: 'claude', command: 'grok', flags: [] },
+] as const
 
+const requestedTargets = new Set(process.argv.slice(2))
+for (const target of requestedTargets) {
+  if (!VALIDATORS.some((validator) => validator.target === target)) {
+    throw new Error(`Unknown validator target: ${target}. Expected antigravity, claude or grok.`)
+  }
+}
+const temporaryDirectory = mkdtempSync(join(tmpdir(), 'tqx-hosted-plugins-'))
 try {
-  for (const [target, command] of [
-    ['antigravity', 'agy'],
-    ['claude', 'claude'],
-  ] as const) {
-    const archive = archives[target]
+  for (const { target, archive: archiveTarget, command, flags } of VALIDATORS) {
+    if (
+      requestedTargets.size &&
+      !requestedTargets.has(target) &&
+      !requestedTargets.has(archiveTarget)
+    )
+      continue
+    const archive = archives[archiveTarget]
     const directory = join(temporaryDirectory, target)
     for (const [path, bytes] of Object.entries(unzipSync(archive.bytes))) {
       const file = join(directory, path)
@@ -31,10 +46,12 @@ try {
       writeFileSync(file, bytes)
     }
 
-    process.stdout.write(`Validating ${target} plugin (${archive.filename}) with ${command}\n`)
+    process.stdout.write(
+      `Validating ${archiveTarget} plugin (${archive.filename}) with ${command}\n`,
+    )
     const { error, status, signal } = spawnSync(
       command,
-      ['plugin', 'validate', '--strict', directory],
+      ['plugin', 'validate', ...flags, directory],
       {
         stdio: 'inherit',
       },

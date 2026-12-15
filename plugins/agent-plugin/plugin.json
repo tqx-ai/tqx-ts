@@ -10,7 +10,7 @@
   },
   "homepage": "https://www.tqx.ai",
   "repository": "https://github.com/tqx-ai/tqx-ts",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "keywords": [
     "investment",
     "trading",
@@ -46,10 +46,9 @@
         "privacyPolicyURL": "https://www.tqx.ai/auth/privacy-policy",
         "termsOfServiceURL": "https://www.tqx.ai/auth/user-agreement",
         "defaultPrompt": [
-          "Show my TQX account balance and positions.",
-          "List my active orders and recent trades.",
-          "Help me set up Hong Kong and US market data.",
-          "Create and backtest a US stock momentum strategy."
+          "Backtest 5-day momentum vs. buy and hold on NVDA over 5 years.",
+          "Compare AAPL and MSFT returns and volatility over the past month.",
+          "Show my cash balance and top 3 holdings."
         ],
         "brandColor": "#A3A325",
         "brandColorDark": "#FFFF3A",

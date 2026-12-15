@@ -13,7 +13,8 @@ The repository is public, so both npm publishes use GitHub OIDC and include prov
 ## Prerequisites
 
 - Confirm the release version and update `CHANGELOG.md`.
-- Confirm that `LICENSE` and all package manifests declare `GPL-3.0-only`.
+- Confirm that the workspace, SDK, CLI and DSH package retain `GPL-3.0-only`.
+  The Agent Plugin and its marketplace entries use `plugins/agent-plugin/LICENSE` (MIT).
 - Configure `.env.prod` with valid HTTPS values for the research/non-trading
   `TQX_BUILD_BASE_URL` (ending in `/tqxApi`), `TQX_BUILD_TRADING_BASE_URL`, and
   `TQX_BUILD_GET_API_KEY_URL`.
@@ -44,6 +45,7 @@ Review the version changes and ensure these values match:
 - `packages/cli/package.json`
 - `packages/mcp-server/package.json`
 - `plugins/agent-plugin/plugin.json`
+- `plugins/agent-plugin/.cursor-plugin/plugin.json`
 - `plugins/dsh-plugin/package.json`
 - `README.md`, `packages/sdk/README.md`, and `packages/cli/README.md`
 - `skills/tqx-trading/SKILL.md`
@@ -68,17 +70,17 @@ must point at that exact commit.
 
 ## Dry Run
 
-Run the release workflow manually to rehearse a release without publishing anything. A dry run
-runs every job and step of a real release except the tag check and publishing the GitHub Release:
-it builds and compresses every standalone binary, verifies each one on its own platform, uploads all
-assets to a temporary draft GitHub Release named `dry-run-<run-id>-<attempt>`, checks the draft,
-deletes it, and runs all three npm publishes with `--dry-run`. Note that `npm publish --dry-run`
+Run the release workflow manually to rehearse a CLI + SDK release without publishing anything.
+Manual runs default to `target=cli` and `dry_run=true`, which runs every job and step of a real
+CLI + SDK release except the tag check and publishing the GitHub Release: it builds and compresses
+every standalone binary, verifies each one on its own platform, uploads all assets to a temporary
+draft GitHub Release named `dry-run-<run-id>-<attempt>`, checks the draft, deletes it, and runs the
+`@tqx-ai/sdk` and `@tqx-ai/cli` npm publishes with `--dry-run`. Note that `npm publish --dry-run`
 does not fail when an OIDC Trusted Publisher binding is missing on npmjs.org, so verify new package
-bindings separately before tagging. Drafts are visible only to repository
-collaborators and do not create tags. The `release-assets` workflow artifact contains the binaries,
-gzip assets, CLI tarball, and `SHA256SUMS`. The SDK and DeepSeek Harness bundle
-tarballs are available separately as the `release-npm-sdk` and `release-npm-dsh` workflow artifacts.
-Push the branch first so the workflow runs the version of `release.yml` on that branch:
+bindings separately before tagging. Drafts are visible only to repository collaborators and do not
+create tags. The `release-assets` workflow artifact contains the binaries, gzip assets, CLI tarball,
+and `SHA256SUMS`. The SDK tarball is available separately as the `release-npm-sdk` workflow
+artifact. Push the branch first so the workflow runs the version of `release.yml` on that branch:
 
 ```bash
 gh workflow run release.yml --ref <branch>
@@ -89,11 +91,13 @@ gh run download <run-id> --name release-assets --dir release-assets
 
 ## Tag And Publish
 
-The tag workflow at `.github/workflows/release.yml` is the only publishing path. Nothing is
-published until every standalone binary has passed verification. The `publish` job then:
+The tag workflow at `.github/workflows/release.yml` is the only publishing path for the CLI and SDK.
+Pushing `v<version>` always runs the default `cli` target (CLI + SDK only; `@tqx-ai/dsh-plugin` and
+hosted plugin ZIP artifacts are dispatched separately below). Nothing is published until every
+standalone binary has passed verification. The `publish` job then:
 
 1. uploads every asset to a draft GitHub Release and confirms the draft is complete;
-2. publishes the SDK, CLI, and DeepSeek Harness bundle (`@tqx-ai/dsh-plugin`) to npm through OIDC;
+2. publishes `@tqx-ai/sdk` and `@tqx-ai/cli` to npm through OIDC;
 3. publishes the draft GitHub Release last, because it is what announces the update to users and
    npm-installed CLIs update from npm.
 
@@ -115,7 +119,8 @@ assets and update any remaining links to the hosted downloads.
 
 ```bash
 git add package.json lerna.json packages/sdk/package.json packages/cli/package.json \
-  packages/mcp-server/package.json plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json \
+  packages/mcp-server/package.json plugins/agent-plugin/plugin.json \
+  plugins/agent-plugin/.cursor-plugin/plugin.json plugins/agent-plugin/mcp.json \
   plugins/dsh-plugin/package.json .claude-plugin/marketplace.json bun.lock \
   CHANGELOG.md README.md packages/sdk/README.md packages/cli/README.md RELEASING.md \
   packages/cli/test/runtime/command-runtime.test.ts packages/cli/test/update.test.ts \
@@ -142,6 +147,40 @@ For a repository configuration failure, correct the configuration and rerun the 
 same tag. For a release-content failure, create a new patch version and tag its commit. If a package
 was published, never reuse or overwrite that version.
 
+## Release A Specific Plugin
+
+Run `.github/workflows/release.yml` manually with `target` set to a specific plugin to build,
+validate, or publish only that plugin without rebuilding the CLI binaries or touching the GitHub
+Release. All plugins share the workspace version managed by `bun run bump-version`.
+
+- **DeepSeek Harness (`dsh`)**: builds, smoke-tests, uploads the `release-npm-dsh` tarball artifact,
+  and publishes `@tqx-ai/dsh-plugin` to npm through OIDC Trusted Publishing (`dry_run` defaults to
+  `true`; pass `-f dry_run=false` to publish):
+
+  ```bash
+  # Dry run
+  gh workflow run release.yml --ref main -f target=dsh
+
+  # Publish @tqx-ai/dsh-plugin to npm
+  gh workflow run release.yml --ref main -f target=dsh -f dry_run=false
+  ```
+
+- **Antigravity / Claude / ChatGPT (`antigravity`, `claude`, `chatgpt`)**: runs plugin unit tests,
+  runs the native validator (`agy plugin validate --strict` for `antigravity`,
+  `claude plugin validate --strict` and `grok plugin validate` for `claude`), builds the production ZIP archive(s) plus
+  `SHA256SUMS`, and uploads them as the `plugin-<target>` workflow artifact for manual marketplace
+  submission. No GitHub Release, Git tag, or release branch is created.
+
+  ```bash
+  gh workflow run release.yml --ref main -f target=antigravity
+  gh run list --workflow release.yml --limit 1
+  gh run watch <run-id>
+  gh run download <run-id> --name plugin-antigravity --dir plugin-antigravity
+  ```
+
+  Replace `antigravity` with `claude` (produces `tqx-claude-v<version>.zip`) or `chatgpt` (produces
+  `tqx-chatgpt-v<version>.zip` and `tqx-openai-directory-v<version>.zip`).
+
 ## Verify From npm
 
 Test from a clean directory so workspace links and local build artifacts cannot hide packaging
@@ -150,6 +189,7 @@ problems:
 ```bash
 npm view @tqx-ai/sdk@<version> version
 npm view @tqx-ai/cli@<version> version
+# Include when target=dsh was also published:
 npm view @tqx-ai/dsh-plugin@<version> version
 npm install --global @tqx-ai/cli@<version>
 tqx --version

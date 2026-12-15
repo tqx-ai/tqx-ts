@@ -36,7 +36,8 @@ for (const [name, packageJson] of [
     throw new Error(`${name} package license must be GPL-3.0-only`)
   }
 }
-process.stdout.write('ok - All package licenses are GPL-3.0-only\n')
+if (agentPluginManifest.license !== 'MIT') throw new Error('Agent Plugin license must be MIT')
+process.stdout.write('ok - Agent Plugin is MIT and workspace packages are GPL-3.0-only\n')
 
 if (cliPackageJson.devDependencies?.['@tqx-ai/sdk'] !== 'workspace:*') {
   throw new Error('CLI must use workspace:* for its local SDK dev dependency')
