@@ -148,7 +148,7 @@ describe('CLI updates', () => {
     }
     const fetch = vi
       .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(Response.json([release('v0.11.2')]))
+      .mockResolvedValue(Response.json([release('v0.11.3')]))
 
     await runCli(['self-update', '--check', '--json'], {
       environment: { XDG_CONFIG_HOME: directory },
@@ -158,8 +158,8 @@ describe('CLI updates', () => {
 
     expect(JSON.parse(stdout.value)).toMatchObject({
       updated: false,
-      current_version: '0.11.1',
-      latest_version: '0.11.2',
+      current_version: '0.11.2',
+      latest_version: '0.11.3',
       update_available: true,
       method: null,
       install_path: null,
@@ -264,8 +264,8 @@ describe('CLI updates', () => {
         Response.json([
           release('v0.12.0-beta.1', { prerelease: true }),
           release('v0.3.2'),
-          release('v0.11.2'),
-          release('v0.11.3', { draft: true }),
+          release('v0.11.3'),
+          release('v0.11.4', { draft: true }),
         ]),
       )
 
@@ -276,7 +276,7 @@ describe('CLI updates', () => {
       now: () => 100,
     })
 
-    expect(result.latest_version).toBe('0.11.2')
+    expect(result.latest_version).toBe('0.11.3')
     expect(result.update_available).toBe(true)
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining('/releases?per_page=100'),

@@ -4,6 +4,25 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.11.2 - 2026-12-15
+
+### Added
+
+- Add the `/mcp/oauth` MCP transport endpoint and matching
+  `/.well-known/oauth-protected-resource/mcp/oauth` metadata for clients that check for OAuth
+  during setup, challenging anonymous handshakes with HTTP `401` and logging distribution metadata
+  on `/mcp/oauth`.
+- Add OpenAI plugin directory build and review-case packaging (`bun run plugin:openai:build`,
+  `plugins/agent-plugin/com.openai/review.json`), Cursor marketplace metadata
+  (`.cursor-plugin/marketplace.json`), hosted plugin build/check scripts (`plugin:hosted:build`,
+  `plugin:hosted:check`), and targeted plugin dispatch in `.github/workflows/release.yml`.
+
+### Changed
+
+- Relicense the Agent Plugin (`plugins/agent-plugin`) to `MIT` (while keeping `GPL-3.0-only` for
+  the workspace, `@tqx-ai/sdk`, `@tqx-ai/cli`, and `@tqx-ai/dsh-plugin`), bundle `LICENSE` in
+  hosted plugin archives and Docker images, and refine Agent Plugin default prompts.
+
 ## 0.11.1 - 2026-12-14
 
 ### Fixed
