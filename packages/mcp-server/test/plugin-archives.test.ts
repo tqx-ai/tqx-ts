@@ -95,6 +95,7 @@ describe('Hosted plugin ZIPs', () => {
       if (isChatgpt) {
         expect(pluginJson.name).toBe(uatConfig.pluginName)
         expect(pluginJson.version).toBe(manifest.version)
+        expect(Object.keys(pluginJson.extensions)).toEqual(['com.openai'])
         expect(pluginJson.extensions['com.openai'].interface).toMatchObject({
           displayName: 'TQX UAT',
           shortDescription: 'Invest and trade with TQX UAT',
@@ -126,9 +127,22 @@ describe('Hosted plugin ZIPs', () => {
           name: uatConfig.pluginName,
           version: manifest.version,
           displayName: 'TQX UAT',
-          ...(isClaude ? { icon: './assets/logo.png' } : { logo: 'assets/logo.png' }),
+          ...(isClaude
+            ? { icon: './assets/logo.png' }
+            : {
+                $schema: 'https://antigravity.google/schemas/v1/plugin.json',
+                description: expect.stringContaining('with TQX UAT.'),
+                license: manifest.license,
+                logo: 'assets/logo.png',
+              }),
         })
-        expect(pluginJson).not.toHaveProperty('$schema')
+        if (isClaude) {
+          expect(pluginJson).not.toHaveProperty('$schema')
+        } else {
+          expect(pluginJson.keywords).toEqual(
+            manifest.keywords.map((keyword: string) => keyword.toLowerCase()),
+          )
+        }
         expect(pluginJson).not.toHaveProperty('extensions')
         expect(entries).toHaveProperty('assets/logo.png')
         if (isClaude) {
@@ -165,7 +179,7 @@ describe('Hosted plugin ZIPs', () => {
       ).toString()
       expect(authentication).toContain(`${uatConfig.webBaseUrl}/user-center?tab=dev-settings`)
       expect(authentication).not.toContain('https://www.tqx.ai')
-      expect(entries).toHaveProperty('LICENSE')
+      expect(Buffer.from(entries.LICENSE!).toString()).toMatch(/^MIT License/)
       expect(entries).toHaveProperty('skills/tqx-setup/SKILL.md')
       expect(entries).toHaveProperty('skills/tqx-trading/SKILL.md')
       expect(entries).toHaveProperty('skills/tqx-research/SKILL.md')
@@ -174,6 +188,10 @@ describe('Hosted plugin ZIPs', () => {
       for (const otherMcpPath of ['.mcp.json', 'mcp_config.json', 'mcp.json']) {
         if (otherMcpPath !== mcpPath) expect(entries).not.toHaveProperty(otherMcpPath)
       }
+      expect(Object.keys(entries).some((path) => path.startsWith('.cursor-plugin/'))).toBe(false)
+      expect(Object.keys(entries).some((path) => path.endsWith('/agents/openai.yaml'))).toBe(
+        isChatgpt,
+      )
       expect(entries).not.toHaveProperty('AGENTS.md')
 
       const head = await app.request(`https://tqxtest.uatpandaai.com${route}`, {
@@ -243,15 +261,22 @@ describe('Hosted plugin ZIPs', () => {
     expect(JSON.parse(Buffer.from(claude['.claude-plugin/plugin.json']!).toString()).name).toBe(
       'tqx-agent-plugin',
     )
-    expect(JSON.parse(Buffer.from(chatgpt['plugin.json']!).toString())).toEqual(canonical)
+    expect(JSON.parse(Buffer.from(chatgpt['plugin.json']!).toString())).toEqual({
+      ...canonical,
+      extensions: { 'com.openai': canonical.extensions['com.openai'] },
+    })
     expect(JSON.parse(Buffer.from(antigravity['plugin.json']!).toString())).toEqual({
-      name: canonical.name,
+      $schema: 'https://antigravity.google/schemas/v1/plugin.json',
+      name: 'tqx',
       version: canonical.version,
-      description: canonical.description,
+      description:
+        'Research Hong Kong and US equities with TQX. Build factors, run Qube backtests, inspect balances and positions, and trade with delegated authority.',
       displayName: presentation.displayName,
       author: { name: canonical.author.name, url: canonical.author.url },
       homepage: canonical.homepage,
       repository: canonical.repository,
+      license: canonical.license,
+      keywords: canonical.keywords.map((keyword: string) => keyword.toLowerCase()),
       logo: 'assets/logo.png',
       suggestedPrompts: presentation.defaultPrompt.slice(0, 3),
     })
@@ -264,7 +289,11 @@ describe('Hosted plugin ZIPs', () => {
       expect(antigravity[path]).toEqual(claude[path])
     }
     const skillPaths = shared.filter((path) => path.startsWith('skills/'))
-    expect(Object.keys(chatgpt).filter((path) => path.startsWith('skills/'))).toEqual(skillPaths)
+    expect(
+      Object.keys(chatgpt).filter(
+        (path) => path.startsWith('skills/') && !path.endsWith('/agents/openai.yaml'),
+      ),
+    ).toEqual(skillPaths)
     for (const path of skillPaths) {
       expect(chatgpt[path]).toEqual(claude[path])
     }
@@ -390,7 +419,7 @@ describe('Hosted plugin ZIPs', () => {
 
   it('aligns Docker build context and runtime layout with hosted plugin assets and logPath', () => {
     expect(PLUGIN_SOURCE_DIRECTORY).toBe(resolve(workspaceRoot, 'plugins/agent-plugin'))
-    expect(PLUGIN_LICENSE_FILE).toBe(resolve(workspaceRoot, 'LICENSE'))
+    expect(PLUGIN_LICENSE_FILE).toBe(resolve(PLUGIN_SOURCE_DIRECTORY, 'LICENSE'))
 
     const dockerfile = readFileSync(
       resolve(workspaceRoot, 'packages/mcp-server/docker/Dockerfile'),
@@ -402,12 +431,13 @@ describe('Hosted plugin ZIPs', () => {
     )
     expect(dockerfile).toContain('COPY --chown=bun:bun LICENSE /app/LICENSE')
     expect(dockerfile).toContain(
-      'COPY --chown=bun:bun plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json plugins/agent-plugin/README.md /app/plugins/agent-plugin/',
+      'COPY --chown=bun:bun plugins/agent-plugin/plugin.json plugins/agent-plugin/mcp.json plugins/agent-plugin/README.md plugins/agent-plugin/LICENSE /app/plugins/agent-plugin/',
     )
     expect(dockerfile).toContain(
       'COPY --chown=bun:bun plugins/agent-plugin/com.openai/assets/icon.svg plugins/agent-plugin/com.openai/assets/logo.png /app/plugins/agent-plugin/com.openai/assets/',
     )
     expect(dockerignore).toContain('!LICENSE')
+    expect(dockerignore).toContain('!plugins/agent-plugin/LICENSE')
     expect(dockerignore).toContain('!plugins/agent-plugin/plugin.json')
     expect(dockerignore).toContain('!plugins/agent-plugin/mcp.json')
     expect(dockerignore).toContain('!plugins/agent-plugin/README.md')

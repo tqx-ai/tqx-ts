@@ -10,7 +10,7 @@
   },
   "homepage": "https://www.tqx.ai",
   "repository": "https://github.com/tqx-ai/tqx-ts",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "keywords": [
     "investment",
     "trading",

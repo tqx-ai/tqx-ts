@@ -11,7 +11,11 @@ import { createDeterministicZip } from './utils/zip'
 export const PLUGIN_SOURCE_DIRECTORY = fileURLToPath(
   new URL('../../../plugins/agent-plugin', import.meta.url),
 )
-export const PLUGIN_LICENSE_FILE = fileURLToPath(new URL('../../../LICENSE', import.meta.url))
+export const PLUGIN_LICENSE_FILE = resolve(PLUGIN_SOURCE_DIRECTORY, 'LICENSE')
+const ANTIGRAVITY_SCHEMA_URL = 'https://antigravity.google/schemas/v1/plugin.json'
+const ANTIGRAVITY_PLUGIN_NAME = 'tqx'
+const ANTIGRAVITY_DESCRIPTION =
+  'Research Hong Kong and US equities with TQX. Build factors, run Qube backtests, inspect balances and positions, and trade with delegated authority.'
 export const PLUGIN_ROUTES = {
   claude: '/mcp/plugins/claude.zip',
   antigravity: '/mcp/plugins/antigravity.zip',
@@ -272,14 +276,22 @@ export async function buildPluginArchives(
     if (presentation[from] !== undefined) claudeManifest[to] = presentation[from]
   }
 
+  const antigravityDescription =
+    displayName !== undefined && displayName !== 'TQX'
+      ? ANTIGRAVITY_DESCRIPTION.replace('with TQX.', () => `with ${displayName}.`)
+      : ANTIGRAVITY_DESCRIPTION
+  const antigravityKeywords = manifest.keywords?.map((keyword) => keyword.toLowerCase())
   const antigravityManifest: Record<string, unknown> = {
-    name: manifest.name,
+    $schema: ANTIGRAVITY_SCHEMA_URL,
+    name: pluginName === DEFAULT_PLUGIN_NAME ? ANTIGRAVITY_PLUGIN_NAME : pluginName,
     version: manifest.version,
-    description: manifest.description,
+    description: antigravityDescription,
     displayName: presentation.displayName,
     author: { name: manifest.author.name, url: manifest.author.url },
     homepage: manifest.homepage,
     repository: manifest.repository,
+    ...(manifest.license !== undefined ? { license: manifest.license } : {}),
+    ...(antigravityKeywords?.length ? { keywords: [...new Set(antigravityKeywords)] } : {}),
   }
   const suggestedPrompts = presentation.defaultPrompt?.slice(0, 3)
   if (suggestedPrompts?.length) antigravityManifest.suggestedPrompts = suggestedPrompts
@@ -331,7 +343,9 @@ export async function buildPluginArchives(
     ),
   )
 
-  const nativeFiles = { ...sharedFiles }
+  const nativeFiles = Object.fromEntries(
+    Object.entries(sharedFiles).filter(([path]) => !path.endsWith('/agents/openai.yaml')),
+  )
   if (presentation.logo !== undefined) {
     const logoPath = `assets/${basename(presentation.logo)}`
     claudeManifest.icon = `./${logoPath}`
@@ -374,7 +388,10 @@ export async function buildPluginArchives(
         {
           ...sharedFiles,
           ...chatgptAssets,
-          'plugin.json': jsonBytes(manifest),
+          'plugin.json': jsonBytes({
+            ...manifest,
+            extensions: { 'com.openai': manifest.extensions['com.openai'] },
+          }),
           'mcp.json': jsonBytes({ ...mcp, mcpServers: chatgptServers }),
         },
         pluginName,

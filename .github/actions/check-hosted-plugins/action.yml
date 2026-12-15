@@ -1,18 +1,41 @@
 name: Validate hosted plugins
-description: Run the native Antigravity and Claude validators on the MCP server ZIPs
+description: Run the native Antigravity, Claude and Grok validators on the MCP server ZIPs
+inputs:
+  target:
+    description: 'Plugin target to validate (all, antigravity, claude, or grok)'
+    required: false
+    default: all
 runs:
   using: composite
   steps:
     - name: Install native validators
       shell: bash
       run: |
-        curl -fsSL https://antigravity.google/cli/install.sh | bash
-        curl -fsSL https://claude.ai/install.sh | bash
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "antigravity" ]]; then
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+        fi
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "claude" ]]; then
+          curl -fsSL https://claude.ai/install.sh | bash
+        fi
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "claude" || "${{ inputs.target }}" == "grok" ]]; then
+          curl -fsSL https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/install.sh | bash
+        fi
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
     - name: Validate MCP server plugin ZIPs
       shell: bash
       run: |
-        agy --version
-        claude --version
-        bun run plugin:hosted:check
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "antigravity" ]]; then
+          agy --version
+        fi
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "claude" ]]; then
+          claude --version
+        fi
+        if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "claude" || "${{ inputs.target }}" == "grok" ]]; then
+          grok --version
+        fi
+        if [[ "${{ inputs.target }}" == "all" ]]; then
+          bun run plugin:hosted:check
+        else
+          bun --no-env-file scripts/check-hosted-plugins.ts "${{ inputs.target }}"
+        fi

@@ -16,6 +16,18 @@ import { expect, it } from 'vitest'
 const root = resolve(import.meta.dirname, '../..')
 const readRepositoryJson = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 
+it('resolves the Grok Build marketplace entry to the shared Agent Plugin', () => {
+  const source = 'plugins/agent-plugin'
+  const manifest = readRepositoryJson(`${source}/plugin.json`)
+  const marketplace = readRepositoryJson('.cursor-plugin/marketplace.json')
+  expect(marketplace.plugins).toEqual([
+    { name: manifest.name, source, description: manifest.description },
+  ])
+  expect(manifest.license).toBe('MIT')
+  expect(existsSync(join(root, source, '.cursor-plugin'))).toBe(false)
+  expect(readFileSync(join(root, source, 'LICENSE'), 'utf8')).toMatch(/^MIT License/)
+})
+
 it('keeps the repository Claude marketplace in sync with the portable plugin', () => {
   const source = 'plugins/agent-plugin'
   const workspace = readRepositoryJson('package.json')

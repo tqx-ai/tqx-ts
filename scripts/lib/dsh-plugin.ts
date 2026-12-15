@@ -88,6 +88,9 @@ export function collectDshPluginFiles(sources: DshPluginSources): PluginFiles {
       files[path] = rewriteSharedFile(path, content)
     }
   }
+  files['skills/LICENSE.agent-plugin'] = readFileSync(
+    resolve(sources.agentPluginDirectory, 'LICENSE'),
+  )
   files.LICENSE = readFileSync(sources.licenseFile)
   return files
 }

@@ -263,14 +263,18 @@ contributor `AGENTS.md` is not an Antigravity plugin rule.
 
 The MCP server generates the native ZIP at startup and serves it at
 `/mcp/plugins/antigravity.zip`. The builder in
-`packages/mcp-server/src/plugin-archives.ts` maps
-`name`, `version`, `description`, `author` (`name` and `url`), `homepage`, and
-`repository` from the canonical manifest, maps `displayName`, `logo`
-(`assets/logo.png`), and the first three `defaultPrompt` entries
-(`suggestedPrompts`) from `com.openai.interface`, converts `mcp.json` to
-`mcp_config.json`, and bundles `skills/`, `README.md`, and `LICENSE`. The MCP
-configuration and bundled README use the server's configured resource URL.
-Validate the extracted download with `agy plugin validate --strict <directory>`.
+`packages/mcp-server/src/plugin-archives.ts` sets `$schema` to
+`https://antigravity.google/schemas/v1/plugin.json`, uses `tqx` as the default
+plugin `name` (falling back to `TQX_MCP_PLUGIN_NAME` when overridden for
+non-production environments), writes an Antigravity-specific marketplace
+`description`, maps `version`, `author` (`name` and `url`), `homepage`,
+`repository`, `license`, and lowercased `keywords` from the canonical manifest,
+maps `displayName`, `logo` (`assets/logo.png`), and the first three
+`defaultPrompt` entries (`suggestedPrompts`) from `com.openai.interface`,
+converts `mcp.json` to `mcp_config.json`, and bundles `skills/`, `README.md`,
+and `LICENSE`. The MCP configuration and bundled README use the server's
+configured resource URL. Validate the extracted download with
+`agy plugin validate --strict <directory>`.
 
 ### Hermes
 
@@ -467,7 +471,7 @@ Claude Code's manifestless discovery or the directory's skills-only exception.
 The MCP server generates the Claude ZIP at startup and serves it at
 `/mcp/plugins/claude.zip`. The builder in
 `packages/mcp-server/src/plugin-archives.ts` bundles the skills, shared README,
-logo, and workspace license. It sets the MCP configuration and README address
+logo, and Agent Plugin license. It sets the MCP configuration and README address
 from the deployment's resource URL. It excludes local hidden files, caches, and
 system files, rejects symbolic links, and uses fixed ZIP timestamps.
 

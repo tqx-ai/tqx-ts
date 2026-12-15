@@ -21,6 +21,7 @@
     "plugin:dsh:build": "bun scripts/build-dsh-plugin.ts",
     "plugin:openai:build": "bun scripts/build-openai-plugin.ts",
     "plugin:dsh:check": "bun scripts/check-dsh-plugin.ts",
+    "plugin:hosted:build": "bun --no-env-file scripts/build-hosted-plugin.ts",
     "plugin:hosted:check": "bun --no-env-file scripts/check-hosted-plugins.ts",
     "publish:cli": "bun run build && bun publish --cwd packages/cli --access public --tag latest",
     "publish:sdk": "bun run build && bun publish --cwd packages/sdk --access public --tag latest",

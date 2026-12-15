@@ -69,8 +69,8 @@ prefix.
 | `GET /mcp/plugins/antigravity.zip` | `tqx-antigravity-v<version>.zip` | `mcp_config.json` |
 | `GET /mcp/plugins/chatgpt.zip`     | `tqx-chatgpt-v<version>.zip`     | `mcp.json`        |
 
-At startup the server builds the archives from `plugins/agent-plugin` and
-`LICENSE`, then holds them in memory. Each MCP configuration uses
+At startup the server builds the archives from `plugins/agent-plugin`, including its
+MIT `LICENSE`, then holds them in memory. Each MCP configuration uses
 `TQX_MCP_RESOURCE_URL` with the distribution query marker and skill bundle
 headers. The bundled READMEs show the configured resource URL. Downloads are
 public and cacheable for five minutes.
@@ -80,12 +80,12 @@ the plugin ID, display name, and links for each deployment.
 
 ### Validate the archives
 
-CI and the release workflow validate the Claude and Antigravity archives with their native CLIs.
-With `agy` and `claude` on your PATH, run `bun run plugin:hosted:check` from the
-workspace root. The command builds the ZIPs with the server's archive builder,
-extracts the two native formats into a temporary directory, and runs each CLI's
-strict validator. The workspace unit suite checks the ChatGPT download and its
-portable manifests, bundled skills, and assets.
+With `agy`, `claude`, and `grok` on your PATH, run `bun run plugin:hosted:check`
+from the workspace root. CI and release checks extract the hosted ZIPs and run
+Antigravity and Claude in strict mode. The Claude ZIP also runs through
+`grok plugin validate` because Grok recognizes its `.mcp.json`. Run
+`bun run plugin:hosted:check grok` for that check alone. These checks do not
+connect to the MCP server. Unit tests cover the ChatGPT ZIP and its assets.
 
 ## OAuth configuration
 
