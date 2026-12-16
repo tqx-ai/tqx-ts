@@ -5,7 +5,7 @@ description: Use when the user wants HK/US Qube factors, analyses, Python strate
 
 # TQX Research
 
-Use `tqx research` or `TqxClient.research` for Qube resources. API-key requests use a gateway ending in `/tqxApi`. Python source runs inside Qube using the selected market's `panda_backtest` APIs. Native data references describe underlying fields; current strategy validation rejects direct `tqx_data` imports. Qube simulation is research, separate from PAPER/LIVE trading accounts.
+Use `tqx research` or `TqxClient.research` for Qube resources. Set `TQX_BASE_URL` to the site origin. The SDK adds `/tqxApi`. Python source runs inside Qube using the selected market's `panda_backtest` APIs. Native data references describe underlying fields; current strategy validation rejects direct `tqx_data` imports. Qube simulation is research, separate from PAPER/LIVE trading accounts.
 
 ## Read by task
 

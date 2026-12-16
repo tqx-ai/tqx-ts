@@ -60,7 +60,9 @@ uncolored text or `--json` for machine-readable output.
 
 ## Research
 
-Research commands connect to a gateway base ending in `/tqxApi` through `TQX_BASE_URL`.
+Set runtime `TQX_BASE_URL` to the environment host without `/tqxApi`.
+The SDK adds `/tqxApi` for research, `whoami`, and `balance`. Trading, authentication, and health
+requests use the host root.
 Factor update/run and tuning candidates currently support only `all` (full market) for
 `stockPool`. Omitting it preserves saved configuration and server defaults; explicitly
 update historical index pools with `factor update --stockPool=all` before running.

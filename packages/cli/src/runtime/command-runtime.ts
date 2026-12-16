@@ -38,7 +38,7 @@ export function createCommandRuntime(dependencies: CommandRuntimeDependencies): 
       )
     }
     return new TqxClient({
-      baseUrl,
+      environment: dependencies.environment,
       tradingBaseUrl,
       apiKey,
       clientMac: getLocalMacAddress(),

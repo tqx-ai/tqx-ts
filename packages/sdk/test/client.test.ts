@@ -80,6 +80,51 @@ describe('TqxClient', () => {
     ])
   })
 
+  it('lets a runtime base URL override both explicit client base URLs', async () => {
+    vi.stubEnv('TQX_BASE_URL', 'https://runtime-api.example.test')
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          code: 0,
+          data: { id: 42, email: null, username: 'Alice', avatarUrl: null },
+        }),
+      )
+      .mockResolvedValueOnce(response({ items: [], next_cursor: null }))
+    const client = new TqxClient({
+      baseUrl: 'https://explicit-api.example.test/tqxApi',
+      tradingBaseUrl: 'https://explicit-trading.example.test',
+      apiKey: 'key',
+      fetch,
+    })
+
+    await client.user.getUserInfo()
+    await client.trading.listPositions()
+
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://runtime-api.example.test/tqxApi/user/info',
+      'https://runtime-api.example.test/openapi/v1/trading/positions',
+    ])
+  })
+
+  it.each(['', '/', '/tqxApi', '/tqxApi/'])(
+    'resolves gateway and trading paths with suffix %j',
+    async (suffix) => {
+      vi.stubEnv('TQX_BASE_URL', `https://runtime-api.example.test${suffix}`)
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(Response.json({ code: 0, data: { balance: 123 } }))
+        .mockResolvedValueOnce(response({ items: [], next_cursor: null }))
+      const client = new TqxClient({ apiKey: 'key', fetch })
+      await client.user.getBalance()
+      await client.trading.listPositions()
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+        'https://runtime-api.example.test/tqxApi/userWallet/myWallet',
+        'https://runtime-api.example.test/openapi/v1/trading/positions',
+      ])
+    },
+  )
+
   it('uses TQX_BASE_URL as the runtime override for every request group', async () => {
     vi.stubEnv('TQX_BASE_URL', 'https://runtime-api.example.test')
     const fetch = vi
@@ -106,7 +151,7 @@ describe('TqxClient', () => {
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       'https://runtime-api.example.test/openapi/v1/health',
       'https://runtime-api.example.test/openapi/v1/auth/verify',
-      'https://runtime-api.example.test/qube/api/factors?limit=24',
+      'https://runtime-api.example.test/tqxApi/qube/api/factors?limit=24',
     ])
     expect(
       fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-TQX-Client-Source')),
@@ -158,7 +203,7 @@ describe('TqxClient', () => {
 
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       'https://trading-api.example.test/openapi/v1/auth/verify',
-      'https://research-api.example.test/qube/api/factors',
+      'https://research-api.example.test/tqxApi/qube/api/factors',
     ])
   })
 
@@ -218,7 +263,7 @@ describe('TqxClient', () => {
     await client.user.getBalance()
 
     expect(String(fetch.mock.calls[0]?.[0])).toBe(
-      'https://build-default-api.example.test/userWallet/myWallet',
+      'https://build-default-api.example.test/tqxApi/userWallet/myWallet',
     )
   })
 

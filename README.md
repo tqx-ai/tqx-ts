@@ -127,8 +127,8 @@ tqx research backtest result <backtest-id>
 ```
 
 `tqx login --api-key=<key>` is the canonical login entry. Configure the Qube gateway with the
-build-time `TQX_BUILD_BASE_URL` or the runtime `TQX_BASE_URL`; both must include the `/tqxApi`
-gateway prefix for research commands.
+build-time `TQX_BUILD_BASE_URL` or the runtime `TQX_BASE_URL`. Use the site origin
+(e.g. `https://www.tqx.trade`) for either setting. The SDK adds `/tqxApi` for gateway requests.
 `tqx whoami` (requires `profile:read`) and `tqx balance` also use this gateway, rather than `TQX_BUILD_TRADING_BASE_URL`.
 
 Qube Next uses ObjectId resource IDs, cursor pagination, and separate source/config revisions.
