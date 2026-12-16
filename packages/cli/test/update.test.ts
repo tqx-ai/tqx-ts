@@ -158,7 +158,7 @@ describe('CLI updates', () => {
 
     expect(JSON.parse(stdout.value)).toMatchObject({
       updated: false,
-      current_version: '0.12.0-beta.1',
+      current_version: '0.12.0-beta.2',
       latest_version: '0.11.3',
       update_available: false,
       method: null,
@@ -262,7 +262,7 @@ describe('CLI updates', () => {
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(
         Response.json([
-          release('v0.12.0-beta.1', { prerelease: true }),
+          release('v0.12.0-beta.2', { prerelease: true }),
           release('v0.3.2'),
           release('v0.11.3'),
           release('v0.11.4', { draft: true }),

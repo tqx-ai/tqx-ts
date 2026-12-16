@@ -4,6 +4,12 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.12.0-beta.2 - 2026-12-16
+
+### Fixed
+
+- Use host-only `TQX_BASE_URL` and add `/tqxApi` only for research, profile, and wallet gateway requests while keeping trading, authentication, and health paths root-relative.
+
 ## 0.12.0-beta.1 - 2026-12-16
 
 ### Added
