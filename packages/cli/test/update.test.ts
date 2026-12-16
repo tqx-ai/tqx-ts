@@ -158,9 +158,9 @@ describe('CLI updates', () => {
 
     expect(JSON.parse(stdout.value)).toMatchObject({
       updated: false,
-      current_version: '0.11.2',
+      current_version: '0.12.0-beta.1',
       latest_version: '0.11.3',
-      update_available: true,
+      update_available: false,
       method: null,
       install_path: null,
     })
@@ -277,7 +277,7 @@ describe('CLI updates', () => {
     })
 
     expect(result.latest_version).toBe('0.11.3')
-    expect(result.update_available).toBe(true)
+    expect(result.update_available).toBe(false)
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining('/releases?per_page=100'),
       expect.objectContaining({

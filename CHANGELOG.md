@@ -4,6 +4,12 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.12.0-beta.1 - 2026-12-16
+
+### Added
+
+- Add `profile:read` support to the SDK, MCP server, and `tqx whoami` command so test engineers can verify authenticated user profile access.
+
 ## 0.11.2 - 2026-12-15
 
 ### Added
