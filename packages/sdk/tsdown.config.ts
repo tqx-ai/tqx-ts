@@ -1,5 +1,6 @@
 import { defineConfig } from 'tsdown'
 
+// Embed the origin unchanged. TqxClient resolves the gateway prefix at runtime.
 const defaultBaseUrl = process.env.TQX_BUILD_BASE_URL?.trim() ?? ''
 const defaultTradingBaseUrl = process.env.TQX_BUILD_TRADING_BASE_URL?.trim() ?? ''
 

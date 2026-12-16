@@ -257,8 +257,10 @@ function route(method: string, path: string, apiKey: string | undefined, body: s
     return openApi({ bug_id: 'BUG-42', created_at: '2026-09-27T01:02:03Z' })
 
   if (!authed) return { status: 401, body: { code: '401', message: 'Unauthorized', data: null } }
-  if (path === '/userWallet/myWallet') return gateway({ computingPower: 8888.5 })
-  const research = path.replace(/^\/qube\/api\//, '')
+  if (path === '/tqxApi/user/info' && method === 'GET')
+    return gateway({ id: 42, username: 'Alice' })
+  if (path === '/tqxApi/userWallet/myWallet') return gateway({ computingPower: 8888.5 })
+  const research = path.replace(/^\/tqxApi\/qube\/api\//, '')
   if (research === 'strategies' && method === 'GET')
     return gateway({
       strategies: [strategy, { ...strategy, id: SECOND_ID, title: '第二个策略' }],
@@ -287,6 +289,8 @@ function route(method: string, path: string, apiKey: string | undefined, body: s
     return gateway(factor)
   if (research === 'strategy-backtests' && method === 'GET')
     return gateway({ runs: [backtest], has_more: false, next_cursor: null })
+  if (research === `strategy-backtests/${SECOND_ID}` && method === 'GET')
+    return { status: 404, body: { detail: 'Backtest not found' } }
   if (research === `strategy-backtests/${RUN_ID}`) return gateway(backtest)
   if (research === `strategy-backtests/${RUN_ID}/result`)
     return gateway({
@@ -300,9 +304,11 @@ function route(method: string, path: string, apiKey: string | undefined, body: s
       has_more: false,
     })
 
+  unmatchedRoutes.add(`${method} ${path}`)
   return { status: 404, body: { detail: `No mock for ${method} ${path}` } }
 }
 
+const unmatchedRoutes = new Set<string>()
 let origin = ''
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   const chunks: Buffer[] = []
@@ -409,6 +415,7 @@ const cases: Case[] = [
   stored(one('status colored', ['status'], { FORCE_COLOR: '1' })),
   one('status with env key', ['status', '--json'], authed),
   one('status rejected env key', ['status', '--json'], { TQX_API_KEY: 'sk-e2e-wrong' }),
+  one('whoami json', ['whoami', '--json'], authed),
   one('balance', ['balance'], authed),
   one('balance json', ['balance', '--json'], authed),
   stored(one('balance not logged in', ['balance', '--json'])),
@@ -605,7 +612,7 @@ const cases: Case[] = [
     ['research', 'backtest', 'result', RUN_ID, '--field=trades', '--json'],
     authed,
   ),
-  one('research unmocked route', ['research', 'strategy', 'result', SECOND_ID, '--json'], authed),
+  one('research missing backtest', ['research', 'strategy', 'result', SECOND_ID, '--json'], authed),
   one('research bad id', ['research', 'strategy', 'info', 'abc'], authed),
   one(
     'bug report',
@@ -729,6 +736,8 @@ for (const testCase of cases) {
     )
     const actual = await run(binary, step.args, baseEnvironment(binaryRoot, env), fixtures)
     const label = `step ${index + 1} (${step.args.join(' ') || '<no args>'})`
+    for (const missing of unmatchedRoutes) problems.push(`${label}: no mock for ${missing}`)
+    unmatchedRoutes.clear()
     if (expected.code !== actual.code)
       problems.push(`${label}: exit ${expected.code} (node) != ${actual.code} (binary)`)
     for (const stream of ['stdout', 'stderr'] as const) {

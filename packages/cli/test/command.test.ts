@@ -74,16 +74,34 @@ describe('CLI', () => {
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(apiResponse({ id: 42, username: 'Alice', phone: 'private' }))
     await runCli(['whoami', ...(flag ? [flag] : [])], {
-      environment: { TQX_BASE_URL: 'https://api.example.test/tqxApi', TQX_API_KEY: 'fixture-key' },
+      environment: { TQX_BASE_URL: 'https://api.example.test', TQX_API_KEY: 'fixture-key' },
       credentialStore: new MemoryStore(),
       fetch,
       stdout,
       stderr,
     })
     expect(process.exitCode ?? 0).toBe(0)
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.example.test/tqxApi/user/info')
     expect(stdout.value).toContain('Alice')
     expect(stdout.value).not.toMatch(/private|fixture-key/)
     if (flag === '--json') expect(JSON.parse(stdout.value)).toMatchObject({ uid: '42' })
+  })
+
+  it('routes balance through the gateway with an injected host', async () => {
+    vi.stubEnv('TQX_BASE_URL', 'https://other.example.test')
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(apiResponse({ balance: 123 }))
+    const stdout = new BufferOutput()
+    await runCli(['balance', '--json'], {
+      environment: { TQX_BASE_URL: 'https://api.example.test', TQX_API_KEY: 'fixture-key' },
+      credentialStore: new MemoryStore(),
+      fetch,
+      stdout,
+    })
+    expect(process.exitCode ?? 0).toBe(0)
+    expect(JSON.parse(stdout.value)).toEqual({ balance: 123 })
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(
+      'https://api.example.test/tqxApi/userWallet/myWallet',
+    )
   })
 
   it('stores an API key only after successful verification', async () => {
@@ -258,6 +276,7 @@ describe('CLI', () => {
     })
 
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('X-API-Key')).toBe('environment-key')
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).pathname).toBe('/openapi/v1/trading/positions')
     expect(stdout.value).toContain('items')
   })
 

@@ -1,7 +1,7 @@
 # TQX Research CLI Command Reference
 
 Use `tqx` from `@tqx-ai/cli`. Install and update it with [the install protocol](install.md).
-Research requests use an API key and a gateway base ending in `/tqxApi`.
+Research requests use an API key. Set `TQX_BASE_URL` to the site origin without `/tqxApi`.
 `TQX_API_KEY` overrides persisted credentials. Never print a key or write it into source files.
 
 Use `--json` for JSON stdout and JSON errors on stderr, or `--plain` for uncolored text.

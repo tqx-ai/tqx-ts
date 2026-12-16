@@ -16,7 +16,7 @@ The repository is public, so both npm publishes use GitHub OIDC and include prov
 - Confirm that the workspace, SDK, CLI and DSH package retain `GPL-3.0-only`.
   The Agent Plugin and its marketplace entries use `plugins/agent-plugin/LICENSE` (MIT).
 - Configure `.env.prod` with valid HTTPS values for the research/non-trading
-  `TQX_BUILD_BASE_URL` (ending in `/tqxApi`), `TQX_BUILD_TRADING_BASE_URL`, and
+  `TQX_BUILD_BASE_URL` (use `https://www.tqx.trade` without `/tqxApi`), `TQX_BUILD_TRADING_BASE_URL`, and
   `TQX_BUILD_GET_API_KEY_URL`.
 - Configure the GitHub repository variables `TQX_BUILD_BASE_URL`,
   `TQX_BUILD_TRADING_BASE_URL`, and `TQX_BUILD_GET_API_KEY_URL` with valid production HTTPS URLs.

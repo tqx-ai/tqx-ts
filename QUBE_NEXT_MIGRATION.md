@@ -1,7 +1,8 @@
 # Qube Next CLI and SDK migration
 
 The research client now targets the Qube Next backend in `qube-next/backend/qube_backend`.
-Configure `TQX_BUILD_BASE_URL` or `TQX_BASE_URL` with a base ending in `/tqxApi`.
+Set `TQX_BUILD_BASE_URL` to the site origin at build time. To switch environments at runtime,
+set `TQX_BASE_URL` to the target origin. The SDK adds `/tqxApi` to either origin for research.
 Research paths are relative `qube/api/...`; authentication, trading, and health retain their
 root-relative OpenAPI paths and trading base URL.
 

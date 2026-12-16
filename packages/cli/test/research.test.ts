@@ -14,8 +14,8 @@ const STRATEGY_ID = '507f1f77bcf86cd799439012'
 const RUN_ID = '507f1f77bcf86cd799439013'
 const SECOND_ID = '507f1f77bcf86cd799439014'
 const VERSION_ID = '507f1f77bcf86cd799439015'
-const BASE_URL = 'https://research-api.example.test/tqxApi'
-const API_URL = `${BASE_URL}/qube/api`
+const BASE_URL = 'https://research-api.example.test'
+const API_URL = `${BASE_URL}/tqxApi/qube/api`
 const SHA256 = 'a'.repeat(64)
 const temporaryDirectories: string[] = []
 

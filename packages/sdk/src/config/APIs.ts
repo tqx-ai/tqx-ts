@@ -1,4 +1,6 @@
 const APIs = {
+  GATEWAY_PREFIX: '/tqxApi',
+
   // User API
   AUTH_VERIFY: '/openapi/v1/auth/verify',
   HEALTH: '/openapi/v1/health',

@@ -1,13 +1,12 @@
 # TQX Research TypeScript SDK
 
-The Qube Next research API is exposed by `@tqx-ai/sdk` through `client.research`. Use a base URL ending in `/tqxApi`; resource paths are relative to that gateway and use `qube/api/...`. Authenticated requests send `X-API-Key`.
+The Qube Next research API is exposed by `@tqx-ai/sdk` through `client.research`. Set `TQX_BASE_URL` to the site origin. The SDK adds `/tqxApi/qube/api/` for research requests. Authenticated requests send `X-API-Key`.
 
 ```ts
 import { TqxClient } from '@tqx-ai/sdk'
 
 const client = new TqxClient({
   apiKey: process.env.TQX_API_KEY!,
-  baseUrl: process.env.TQX_BASE_URL!, // https://gateway.example/tqxApi
 })
 ```
 

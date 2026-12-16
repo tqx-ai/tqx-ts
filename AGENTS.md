@@ -15,8 +15,9 @@
 ## Gateway Configuration
 
 - `TQX_BUILD_BASE_URL` configures non-trading APIs at build time and `TQX_BASE_URL` is the runtime
-  override for every request group. Both are public values embedded by `tsdown`.
-- Qube research requests use a gateway base ending in `/tqxApi` and relative paths under
+  override for every request group. Set both to an origin without `/tqxApi`. Only build defaults
+  are embedded by `tsdown`. The SDK adds `/tqxApi` for gateway requests.
+- Qube research requests use relative paths under
   `qube/api`. Keep those paths relative so URL resolution preserves `/tqxApi`.
 - Authentication, trading, and `health()` use `tradingBaseUrl` / `TQX_BUILD_TRADING_BASE_URL`.
   Their root-relative OpenAPI paths deliberately resolve outside `/tqxApi`.

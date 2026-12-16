@@ -30,6 +30,8 @@ export type { UserApi } from './user/user-api'
 export type { BugsApi } from './bug-report/bug-report-api'
 
 export interface TqxClientOptions {
+  /** Runtime configuration source. Defaults to process.env. */
+  environment?: { TQX_BASE_URL?: string }
   baseUrl?: string
   tradingBaseUrl?: string
   apiKey?: string
@@ -83,16 +85,16 @@ export class TqxClient {
   readonly #fetch: typeof globalThis.fetch
 
   constructor(clientOptions: TqxClientOptions) {
-    const runtimeBaseUrl = process.env.TQX_BASE_URL?.trim() || undefined
-    const defaultBaseUrl =
-      clientOptions.baseUrl !== undefined
-        ? clientOptions.baseUrl
-        : (runtimeBaseUrl ?? __TQX_BUILD_DEFAULT_BASE_URL__)
-    this.#baseUrl = defaultBaseUrl === undefined ? undefined : normalizeBaseUrl(defaultBaseUrl)
+    const runtimeBaseUrl =
+      (clientOptions.environment ?? process.env).TQX_BASE_URL?.trim() || undefined
+    const defaultBaseUrl = runtimeBaseUrl ?? clientOptions.baseUrl ?? __TQX_BUILD_DEFAULT_BASE_URL__
+    this.#baseUrl =
+      defaultBaseUrl === undefined ? undefined : normalizeBaseUrl(defaultBaseUrl, 'gateway')
     this.#tradingBaseUrl = normalizeBaseUrl(
       runtimeBaseUrl ??
         clientOptions.tradingBaseUrl ??
-        (__TQX_BUILD_DEFAULT_TRADING_BASE_URL__.trim() || this.#baseUrl),
+        (__TQX_BUILD_DEFAULT_TRADING_BASE_URL__.trim() || defaultBaseUrl),
+      'openapi',
     )
     this.#apiKey = clientOptions.apiKey?.trim() || undefined
     this.#clientMac = normalizeClientMac(clientOptions.clientMac)
@@ -477,7 +479,7 @@ function gatewayMessage(record: Record<string, unknown> | undefined, fallback: s
   return fallback
 }
 
-function normalizeBaseUrl(baseUrl: string | undefined): string {
+function normalizeBaseUrl(baseUrl: string | undefined, group: 'gateway' | 'openapi'): string {
   const trimmed = baseUrl?.trim().replace(/\/+$/, '')
   if (!trimmed) {
     throw new TqxConfigurationError(
@@ -493,5 +495,6 @@ function normalizeBaseUrl(baseUrl: string | undefined): string {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new TqxConfigurationError('baseUrl must use HTTP or HTTPS')
   }
+  if (group === 'gateway' && parsed.pathname === '/') parsed.pathname = APIs.GATEWAY_PREFIX
   return parsed.toString().replace(/\/$/, '')
 }
