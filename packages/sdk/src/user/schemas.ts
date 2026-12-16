@@ -27,3 +27,18 @@ export const BalanceDataSchema = v.pipe(
 )
 
 export type BalanceData = v.InferOutput<typeof BalanceDataSchema>
+
+const profileText = v.optional(v.nullable(v.pipe(v.string(), v.maxLength(2048))), null)
+export const UserInfoSchema = v.pipe(
+  v.object({
+    id: v.union([
+      v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+      v.pipe(v.string(), v.regex(/^[1-9]\d{0,18}$/)),
+    ]),
+    email: profileText,
+    username: profileText,
+    avatarUrl: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(4096))), null),
+  }),
+  v.transform(({ id, ...profile }) => ({ uid: String(id), ...profile })),
+)
+export type UserInfo = v.InferOutput<typeof UserInfoSchema>

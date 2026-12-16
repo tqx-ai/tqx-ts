@@ -195,6 +195,13 @@ function createMainCommand(
             return runUpdate(check, updateDependencies)
           }),
       }),
+      whoami: defineCommand({
+        meta: {
+          name: 'whoami',
+          description: 'Show the current TQX profile (requires profile:read)',
+        },
+        run: () => runtime.user((client) => client.getUserInfo()),
+      }),
       balance: defineCommand({
         meta: { name: 'balance', description: 'Show the TQX wallet balance' },
         run: () => runtime.user((client) => client.user.getBalance()),

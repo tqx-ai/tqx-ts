@@ -34,11 +34,14 @@ Or store it in the system keychain or user configuration:
 ```bash
 tqx login --api-key=sk-example-xxxxxxxxxxxxxxxx
 tqx status
+tqx whoami
 tqx balance
 tqx self-update
 tqx self-update --check --json
 tqx self-update --version=<version>
 ```
+
+`tqx whoami` reads your user ID, username, email and avatar URL. It requires `profile:read`. Older keys retain their original permissions. Create a new key to use this command.
 
 `tqx status` checks the credential and reports available trading accounts without activating a
 pending account. `tqx login` uses the API's default verification and can activate a pending account.

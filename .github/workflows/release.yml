@@ -1,4 +1,10 @@
 name: Release
+run-name: >-
+  ${{ github.event_name == 'push'
+  && format('Release {0}', github.ref_name)
+  || ((inputs.target == 'cli' || inputs.target == 'dsh')
+  && format('Release {0}{1}', inputs.target, inputs.dry_run != false && ' (dry-run)' || '')
+  || format('Release plugin: {0}', inputs.target)) }}
 
 on:
   push:

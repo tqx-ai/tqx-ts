@@ -13,7 +13,9 @@ export function isToolAuthError(error: unknown): boolean {
     (error instanceof TradingError &&
       (error.kind === 'authorization' || error.details.status === 401)) ||
     (error instanceof ResearchError &&
-      (error.code === 'AUTHORIZATION_REQUIRED' || error.details?.status === 401))
+      (error.code === 'AUTHORIZATION_REQUIRED' ||
+        error.details?.status === 401 ||
+        (error.code === 'insufficient_scope' && error.details?.status === 403)))
   )
 }
 

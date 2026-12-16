@@ -67,6 +67,25 @@ describe('CLI', () => {
     )
   })
 
+  it.each(['--json', '--plain', ''])('shows only profile fields with whoami %s', async (flag) => {
+    const stdout = new BufferOutput()
+    const stderr = new BufferOutput()
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(apiResponse({ id: 42, username: 'Alice', phone: 'private' }))
+    await runCli(['whoami', ...(flag ? [flag] : [])], {
+      environment: { TQX_BASE_URL: 'https://api.example.test/tqxApi', TQX_API_KEY: 'fixture-key' },
+      credentialStore: new MemoryStore(),
+      fetch,
+      stdout,
+      stderr,
+    })
+    expect(process.exitCode ?? 0).toBe(0)
+    expect(stdout.value).toContain('Alice')
+    expect(stdout.value).not.toMatch(/private|fixture-key/)
+    if (flag === '--json') expect(JSON.parse(stdout.value)).toMatchObject({ uid: '42' })
+  })
+
   it('stores an API key only after successful verification', async () => {
     const store = new MemoryStore()
     const stdout = new BufferOutput()

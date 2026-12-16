@@ -8,7 +8,10 @@ import { envelope, researchConfig } from './helpers/research'
 
 const oauth = await createOAuthFixture()
 const tradingOnlyToken = await oauth.sign({ sub: '42', scope: 'trade:read' })
-const researchToken = await oauth.sign({ sub: '99', scope: 'research:read trade:read' })
+const researchToken = await oauth.sign({
+  sub: '99',
+  scope: 'profile:read research:read trade:read',
+})
 const disposals: Array<() => void> = []
 
 afterEach(() => {
@@ -68,7 +71,7 @@ function setup() {
 }
 
 describe('User MCP tool (tqx_user_info)', () => {
-  it('advertises tqx_user_info as a read-only, scope-free tool with PNG icon', async () => {
+  it('advertises tqx_user_info as a read-only profile tool with PNG icon', async () => {
     const s = setup()
     const body = await (await s.rpc('tools/list', {}, '')).json()
     const tool = body.result.tools.find((entry: { name: string }) => entry.name === 'tqx_user_info')
@@ -92,7 +95,7 @@ describe('User MCP tool (tqx_user_info)', () => {
     expect(s.exchange).not.toHaveBeenCalled()
   })
 
-  it('fetches uid, email, username, avatarUrl, and scopes via scope-free exchange even for a trading-only MCP token', async () => {
+  it('fetches uid, email, username, avatarUrl, and scopes via the profile exchange for a trading-only MCP token', async () => {
     const s = setup()
     s.fetch.mockResolvedValue(
       envelope({
@@ -150,9 +153,31 @@ describe('User MCP tool (tqx_user_info)', () => {
       email: null,
       username: 'phone_user',
       avatarUrl: null,
-      scopes: ['research:read', 'trade:read'],
+      scopes: ['profile:read', 'research:read', 'trade:read'],
     })
+    expect(s.exchange).toHaveBeenCalledWith(expect.objectContaining({ scopes: ['profile:read'] }))
     expect(body.result.content[0].text).not.toContain('13900139000')
+  })
+
+  it('challenges insufficient profile scope with metadata fallback scopes', async () => {
+    const s = setup()
+    s.fetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 'insufficient_scope',
+          message: 'INSUFFICIENT_SCOPE',
+          timestamp: Date.now(),
+        }),
+        {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    )
+
+    const { body } = await s.call({}, tradingOnlyToken)
+    expect(body.result.isError).toBe(true)
+    expect(body.result['_meta']['mcp/www_authenticate'][0]).toContain('resource_metadata=')
   })
 
   it('challenges anonymous requests and returns inline OAuth challenge when exchange fails', async () => {

@@ -2,6 +2,7 @@ const APIs = {
   // User API
   AUTH_VERIFY: '/openapi/v1/auth/verify',
   HEALTH: '/openapi/v1/health',
+  USER_INFO: 'user/info',
   USER_BALANCE: 'userWallet/myWallet',
 
   // Trading API
