@@ -89,7 +89,8 @@ export class ResearchGateway {
   }
 
   async getUserInfo(auth: AuthInfo): Promise<Record<string, unknown>> {
-    return this.#run(auth, [], false, { path: APIs.USER_INFO, method: 'GET' })
+    const scopes = auth.scopes.includes('profile:read') ? ['profile:read'] : []
+    return this.#run(auth, scopes, false, { path: APIs.USER_INFO, method: 'GET' })
   }
 
   async #run(
@@ -209,7 +210,15 @@ export class ResearchGateway {
               raw.detail && typeof raw.detail === 'object' && !Array.isArray(raw.detail)
                 ? object(raw.detail)
                 : {}
-            const candidate = detail.code ?? code ?? `HTTP_${response.status}`
+            const rawCode =
+              typeof raw.code === 'string' || typeof raw.code === 'number'
+                ? String(raw.code).trim()
+                : undefined
+            const candidate =
+              detail.code ??
+              code ??
+              (response.ok ? undefined : rawCode) ??
+              `HTTP_${response.status}`
             const publicCode =
               typeof candidate === 'string' && safeCode.test(candidate)
                 ? candidate

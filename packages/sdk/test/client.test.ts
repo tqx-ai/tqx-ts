@@ -162,6 +162,34 @@ describe('TqxClient', () => {
     ])
   })
 
+  it('reads only the public profile via the authenticated gateway and rejects invalid identities', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ code: '200', data: { id: 42, username: 'Alice', phone: 'private' } }),
+      )
+      .mockResolvedValueOnce(Response.json({ code: '200', data: { id: 0 } }))
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: 'insufficient_scope', message: 'INSUFFICIENT_SCOPE' },
+          { status: 403 },
+        ),
+      )
+    const client = new TqxClient({ baseUrl: 'https://example.test/tqxApi', apiKey: 'key', fetch })
+    await expect(client.getUserInfo()).resolves.toEqual({
+      uid: '42',
+      username: 'Alice',
+      email: null,
+      avatarUrl: null,
+    })
+    const [url, init] = fetch.mock.calls[0]!
+    expect(String(url)).toBe('https://example.test/tqxApi/user/info')
+    expect(init?.method).toBe('GET')
+    expect(new Headers(init?.headers).get('X-API-Key')).toBe('key')
+    await expect(client.user.getUserInfo()).rejects.toBeInstanceOf(TqxProtocolError)
+    await expect(client.getUserInfo()).rejects.toBeInstanceOf(TqxApiError)
+  })
+
   it('uses the non-trading base URL for the User API balance endpoint', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

@@ -26,9 +26,9 @@ export function registerUserInfoTool(
     {
       icons: toolIcons.tqx_user_info,
       description:
-        'Read the currently authenticated TQX user profile and session info (uid, email, username, avatarUrl, scopes). Requires a valid MCP session and no extra business scope.',
+        'Read the currently authenticated TQX user profile and session info (uid, email, username, avatarUrl, scopes). Requires profile:read. Existing legacy sessions retain access until expiry.',
       inputSchema: toolSchema(userInfoInput),
-      // Any authenticated MCP token may read basic user profile info via a scope-free exchange.
+      // Legacy grants use a signed exchange marker verified by the gateway.
       scopeChallenge: () => undefined,
       _meta: { ui: { visibility: ['model'] }, ...oauthSecuritySchemes([]) },
       annotations: {

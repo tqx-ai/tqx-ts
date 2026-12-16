@@ -18,6 +18,7 @@ describe('OAuth resource discovery', () => {
         authorization_servers: [testConfig.issuer],
         bearer_methods_supported: ['header'],
         scopes_supported: [
+          'profile:read',
           'research:read',
           'research:write',
           'research:run',

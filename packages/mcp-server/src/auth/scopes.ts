@@ -1,4 +1,5 @@
 export const SUPPORTED_SCOPES = [
+  'profile:read',
   'research:read',
   'research:write',
   'research:run',

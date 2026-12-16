@@ -32,6 +32,8 @@ every request group.
 The User API provides `client.user.verify()`, `client.user.getStatus()`, and
 `client.user.getBalance()`. Balance uses `baseUrl` and the `TQX_BUILD_BASE_URL` default.
 
+`client.getUserInfo()` and `client.user.getUserInfo()` use the same gateway and require `profile:read`. They return `uid`, `username`, `email` and `avatarUrl`. Older keys retain their original permissions.
+
 The public request and response schemas are exported as Valibot schemas alongside their inferred
 TypeScript types.
 

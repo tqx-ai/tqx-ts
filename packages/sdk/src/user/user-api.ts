@@ -2,7 +2,9 @@ import * as v from 'valibot'
 
 import APIs from '../config/APIs'
 import { type ApiKeyVerificationResult, type HealthData } from '../schemas'
-import { BalanceDataSchema, type BalanceData } from './schemas'
+import { BalanceDataSchema, type BalanceData, UserInfoSchema, type UserInfo } from './schemas'
+
+export type { UserInfo } from './schemas'
 
 export interface VerifyApiKeyOptions {
   activateAgent?: boolean
@@ -11,6 +13,7 @@ export interface VerifyApiKeyOptions {
 export interface UserApi {
   verify(options?: VerifyApiKeyOptions): Promise<ApiKeyVerificationResult>
   getStatus(): Promise<HealthData>
+  getUserInfo(): Promise<UserInfo>
   getBalance(): Promise<BalanceData>
 }
 
@@ -52,6 +55,10 @@ export class UserApiClient implements UserApi {
 
   getStatus(): Promise<HealthData> {
     return this.#getStatus()
+  }
+
+  getUserInfo(): Promise<UserInfo> {
+    return this.#request(APIs.USER_INFO, { schema: UserInfoSchema })
   }
 
   getBalance(): Promise<BalanceData> {

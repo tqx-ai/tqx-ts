@@ -17,7 +17,12 @@ import {
 import APIs from './config/APIs'
 import { ResearchApiClient, type ResearchApi } from './research/api'
 import { TradingApiClient, type TradingApi } from './trading/trading-api'
-import { UserApiClient, type UserApi, type VerifyApiKeyOptions } from './user/user-api'
+import {
+  UserApiClient,
+  type UserApi,
+  type VerifyApiKeyOptions,
+  type UserInfo,
+} from './user/user-api'
 import { BugsApiClient, type BugsApi } from './bug-report/bug-report-api'
 
 export type { TradingApi } from './trading/trading-api'
@@ -137,6 +142,10 @@ export class TqxClient {
       this.#request(path, { ...options, baseUrl: this.#tradingBaseUrl }),
     )
     this.auth = { verify: (options) => this.user.verify(options) }
+  }
+
+  getUserInfo(): Promise<UserInfo> {
+    return this.user.getUserInfo()
   }
 
   health(): Promise<HealthData> {
