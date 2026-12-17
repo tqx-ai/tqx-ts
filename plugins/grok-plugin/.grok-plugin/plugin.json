@@ -1,0 +1,15 @@
+{
+  "name": "tqx",
+  "version": "0.12.0-beta.2",
+  "description": "Research HK and US equities, backtest strategies, inspect portfolios and manage authorized orders with TQX.",
+  "author": {
+    "name": "TQX Team",
+    "email": "joshua@tqx.ai",
+    "url": "https://www.tqx.ai"
+  },
+  "homepage": "https://www.tqx.ai",
+  "repository": "https://github.com/tqx-ai/tqx-ts",
+  "license": "MIT",
+  "keywords": ["tqx", "tqx research", "tqx trading", "tqx market data"],
+  "mcpServers": "./.mcp.json"
+}
