@@ -1122,6 +1122,15 @@ describe('TqxClient', () => {
     expect(safeParse(TradingAccountDataSchema, { ...account, account_id: '101' }).success).toBe(
       true,
     )
+    expect(
+      safeParse(TradingAccountDataSchema, { ...account, mode: 'LIVE', broker: 'future_broker' })
+        .success,
+    ).toBe(true)
+    for (const broker of [null, '', 42]) {
+      expect(
+        safeParse(TradingAccountDataSchema, { ...account, mode: 'LIVE', broker }).success,
+      ).toBe(false)
+    }
     await expect(client.trading.listOrders({ limit: 1, agentId: 'agent-2' })).resolves.toEqual({
       items: [order],
       next_cursor: null,

@@ -144,6 +144,7 @@ export const controlSchema = v.strictObject({ action: v.literal('hold'), agentId
 export const accountResponse = v.object({
   account_id: v.union([text, v.number()]),
   mode: v.picklist(['LIVE', 'PAPER']),
+  broker: v.optional(v.pipe(text, v.minLength(1))),
   base_currency: text,
   total_assets: text,
   cash: nullable,

@@ -348,6 +348,23 @@ describe('trading MCP tools over authenticated HTTP', () => {
     expect(s.fetch).not.toHaveBeenCalled()
   })
 
+  it('passes through extensible live broker names while filtering internal IDs', async () => {
+    const s = setup()
+    const live = { ...account, mode: 'LIVE', broker: 'future_broker' }
+    s.fetch.mockResolvedValueOnce(envelope({ ...live, broker_company_id: 99 }))
+    const { body } = await s.call('tqx_trading_snapshot', { sections: ['account'] })
+    expect(body.result.structuredContent.data.account).toEqual(live)
+    expect(JSON.parse(body.result.content[0].text).data.account).toEqual(live)
+  })
+
+  it.each([null, ''])('rejects invalid broker values (%j) in snapshots', async (broker) => {
+    const s = setup()
+    s.fetch.mockResolvedValueOnce(envelope({ ...account, mode: 'LIVE', broker }))
+    const { body } = await s.call('tqx_trading_snapshot', { sections: ['account'] })
+    expect(body.result.isError).toBe(true)
+    expect(body.result.structuredContent.data.account).toBeNull()
+  })
+
   it('reads account and positions concurrently with one exchange and no MCP token passthrough', async () => {
     const s = setup()
     const { response, body } = await s.call('tqx_trading_snapshot', { agentId: 'agent-2' })
@@ -357,6 +374,7 @@ describe('trading MCP tools over authenticated HTTP', () => {
       kind: 'trading.snapshot',
       data: { account, positions: { items: [], next_cursor: null } },
     })
+    expect(body.result.structuredContent.data.account).not.toHaveProperty('broker')
     expect(s.exchange).toHaveBeenCalledTimes(1)
     expect(s.fetch).toHaveBeenCalledTimes(2)
     for (const [url, init] of s.fetch.mock.calls) {

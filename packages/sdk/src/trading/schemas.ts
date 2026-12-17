@@ -47,6 +47,8 @@ export const CashBalanceDataSchema = v.looseObject({
 export const TradingAccountDataSchema = v.looseObject({
   account_id: v.union([v.string(), v.number()]),
   mode: TradingModeSchema,
+  /** Public broker integration identifier. Omitted for PAPER and unmapped LIVE accounts. */
+  broker: v.optional(v.pipe(v.string(), v.minLength(1))),
   base_currency: v.string(),
   total_assets: v.string(),
   cash: nullableString,

@@ -191,7 +191,7 @@ tqx trading account --currency=HKD --json
 tqx trading account --currency=USD --json
 ```
 
-Account contains `account_id`, `mode` (`LIVE` or `PAPER`), `base_currency`, asset and cash fields, `as_of`, `is_stale`.
+Account contains `account_id`, `mode` (`LIVE` or `PAPER`), `base_currency`, asset and cash fields, `as_of`, and `is_stale`. A `LIVE` account may include the optional `broker` identifier. It is omitted for `PAPER` accounts and `LIVE` accounts whose broker mapping is unavailable. The value is extensible and should not be treated as a fixed enum.
 
 Hold day:
 
