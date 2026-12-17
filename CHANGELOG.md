@@ -4,6 +4,20 @@ All notable changes to the TQX TypeScript SDK and CLI are documented in this fil
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-17
+
+This stable release includes the changes previewed in 0.12.0-beta.1 and 0.12.0-beta.2.
+
+### Added
+
+- Add profile access through the SDK, MCP server, and `tqx whoami`.
+- Add Grok plugin build and synchronization support for the shared TQX plugin bundle.
+
+### Changed
+
+- Expose optional broker identifiers in SDK and MCP trading account snapshots.
+- Use host-only `TQX_BASE_URL` and add `/tqxApi` only for research, profile, and wallet gateway requests while keeping trading, authentication, and health paths root-relative.
+
 ## 0.12.0-beta.2 - 2026-12-16
 
 ### Fixed

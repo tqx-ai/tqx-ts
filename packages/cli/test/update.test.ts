@@ -158,7 +158,7 @@ describe('CLI updates', () => {
 
     expect(JSON.parse(stdout.value)).toMatchObject({
       updated: false,
-      current_version: '0.12.0-beta.2',
+      current_version: '0.12.0',
       latest_version: '0.11.3',
       update_available: false,
       method: null,
