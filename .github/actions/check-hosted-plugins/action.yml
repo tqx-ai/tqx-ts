@@ -33,6 +33,7 @@ runs:
         fi
         if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "claude" || "${{ inputs.target }}" == "grok" ]]; then
           grok --version
+          grok plugin validate plugins/grok-plugin
         fi
         if [[ "${{ inputs.target }}" == "all" ]]; then
           bun run plugin:hosted:check

@@ -7,6 +7,7 @@ const lernaJson = readJson(resolve(root, 'lerna.json'))
 const sdkPackageJson = readJson(resolve(root, 'packages/sdk/package.json'))
 const cliPackageJson = readJson(resolve(root, 'packages/cli/package.json'))
 const agentPluginManifest = readJson(resolve(root, 'plugins/agent-plugin/plugin.json'))
+const grokPluginManifest = readJson(resolve(root, 'plugins/grok-plugin/.grok-plugin/plugin.json'))
 const dshPluginManifest = readJson(resolve(root, 'plugins/dsh-plugin/package.json'))
 const expectedVersion = rootPackageJson.version
 
@@ -16,6 +17,7 @@ const versions = new Map([
   ['packages/sdk/package.json', sdkPackageJson.version],
   ['packages/cli/package.json', cliPackageJson.version],
   ['plugins/agent-plugin/plugin.json', agentPluginManifest.version],
+  ['plugins/grok-plugin/.grok-plugin/plugin.json', grokPluginManifest.version],
   ['plugins/dsh-plugin/package.json', dshPluginManifest.version],
 ])
 

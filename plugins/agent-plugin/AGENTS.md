@@ -2,6 +2,11 @@
 
 ## Scope
 
+When changing files in this canonical Agent Plugin, run `bun run plugin:grok:build` from the
+workspace root and review the synchronized `plugins/grok-plugin` files. The Grok package is a
+separate client distribution and must not be mixed into this directory. Run
+`bun run plugin:grok:check` before handoff.
+
 This directory contains the TQX plugin implemented in accordance with the
 Agent Plugins protocol and specification:
 

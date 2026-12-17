@@ -67,6 +67,7 @@ if (import.meta.main) {
     root,
     resolve(root, 'plugins/agent-plugin'),
     resolve(root, 'plugins/dsh-plugin'),
+    resolve(root, 'plugins/grok-plugin'),
   ]) {
     const label = relative(root, source) || '.'
     const files: PluginFiles = {}

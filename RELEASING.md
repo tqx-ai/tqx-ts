@@ -121,7 +121,7 @@ assets and update any remaining links to the hosted downloads.
 git add package.json lerna.json packages/sdk/package.json packages/cli/package.json \
   packages/mcp-server/package.json plugins/agent-plugin/plugin.json \
   plugins/agent-plugin/.cursor-plugin/plugin.json plugins/agent-plugin/mcp.json \
-  plugins/dsh-plugin/package.json .claude-plugin/marketplace.json bun.lock \
+  plugins/grok-plugin plugins/dsh-plugin/package.json .claude-plugin/marketplace.json bun.lock \
   CHANGELOG.md README.md packages/sdk/README.md packages/cli/README.md RELEASING.md \
   packages/cli/test/runtime/command-runtime.test.ts packages/cli/test/update.test.ts \
   .github/workflows/release.yml
@@ -146,6 +146,18 @@ prefers match their checksums. To check a locally compiled binary, run
 For a repository configuration failure, correct the configuration and rerun the workflow for the
 same tag. For a release-content failure, create a new patch version and tag its commit. If a package
 was published, never reuse or overwrite that version.
+
+## Grok Build marketplace
+
+Run `bun run plugin:grok:build` after editing shared plugin content. Both `bun run docs:sync`
+and `bun run bump-version` do this automatically. Review the changes under `plugins/grok-plugin`
+with the source changes. The Grok README is maintained there. The manifest, MCP config, license,
+logo and skills come from the Agent Plugin. Run `bun run plugin:grok:check` and
+`grok plugin validate plugins/grok-plugin` before submission.
+
+Use the public release commit's full SHA and `source.path` of `plugins/grok-plugin` in the
+[xAI marketplace](https://github.com/xai-org/plugin-marketplace). Regenerate the marketplace
+index and verify the four skills and the `tqx` MCP server before opening the catalog PR.
 
 ## Release A Specific Plugin
 
