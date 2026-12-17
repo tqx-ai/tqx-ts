@@ -11,6 +11,9 @@
   strings, request bodies, gateway decoding, or SDK schemas.
 - `scripts/` contains release, package, and runtime smoke checks. `dist/` is generated; never edit
   it manually. Do not commit `.env`, credentials, API keys, tarballs, or generated output.
+- `plugins/agent-plugin` is the canonical shared plugin source. When changing its manifest, MCP
+  configuration, README, or skills, run `bun run plugin:grok:build` and review the synchronized
+  `plugins/grok-plugin` changes. Run `bun run plugin:grok:check` before handoff.
 
 ## Gateway Configuration
 
